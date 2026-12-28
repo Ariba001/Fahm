@@ -205,6 +205,7 @@ const routes = [
   [/^signs$/, () => info.signs],
   [/^recite$/, () => ({ available: false })],
   [/^adhkar$/, () => file('adhkar')],
+  [/^opening$/, () => file('opening')],
   [/^prophets$/, async () => Object.values(await file('prophets')).map(({ events, also_named, hadith_note, ...p }) => ({ ...p, events: events.length }))],
   [/^prophets\/([\w-]+)$/, async ([id]) => (await file('prophets'))[id]],
   [/^prophets\/([\w-]+)\/hadiths$/, ([id], { lang, start }) => hadiths(id, +start, lang)],
@@ -243,7 +244,7 @@ async function handle(path, options) {
 window.fetch = (path, options) => (typeof path === 'string' && path.startsWith('/api/') ? handle(path, options) : online(path, options));
 
 // The chat needs a server.
-const noChat = () => { if (location.hash === '#/ask') location.replace('#/1'); };
+const noChat = () => { if (location.hash === '#/ask') location.replace('#/'); };
 addEventListener('hashchange', noChat);
 noChat();
 

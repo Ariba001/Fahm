@@ -42,18 +42,96 @@ function applySettings() {
   }
 }
 
+/* ---------- Home page: a mushaf that opens, then the surahs ---------- */
+
+let bookOpened = false; // the cover opens once, on the first visit to the page
+
+const pageHtml = (surah, verses, bismillah) => `
+  <span class="sheet"><span class="cartouche ar" lang="ar">${esc(surah.arabic)}</span>
+    <span class="lines ar" lang="ar">${bismillah ? `<span class="first">${esc(bismillah)}</span>` : ''}
+      ${verses.map((text, i) => `${esc(text)} <span class="no">﴿${arabicNumber(i + 1)}﴾</span>`).join(' ')}</span></span>`;
+
+async function showHome() {
+  document.title = 'Fahm: understand the Quran, word by word';
+  const page = $('#home');
+  const last = surahs.find((s) => s.id === settings.last);
+  if (!page.innerHTML) {
+    const pages = await get('/api/opening').catch(() => null);
+    if (page.innerHTML) return showHome(); // opened twice while loading
+    page.innerHTML = `
+      ${pages ? `<div class="book${bookOpened ? ' open' : ''}">
+        <a class="leaf left" href="#/2" aria-label="Read Al-Baqarah">${pageHtml(surahs[1], pages[2], pages[1][0])}</a>
+        <div class="turning">
+          <span class="cover" aria-hidden="true"><span class="ar" lang="ar">فهم</span></span>
+          <a class="leaf right" href="#/1" aria-label="Read Al-Fatihah">${pageHtml(surahs[0], pages[1])}</a>
+        </div>
+      </div>` : ''}
+      <div class="welcome">
+        <h1>Understand the Quran, word by word</h1>
+        <p>Tap any word to see its meaning, sound and grammar, in English, Urdu or Hindi.</p>
+        <p class="ways"><a class="primary" id="begin"></a><a class="plain" href="#/learn">Learn with the tutor</a></p>
+      </div>
+      <section class="index" aria-labelledby="index-title">
+        <header><h2 id="index-title">Surahs</h2>
+          <div class="segmented" id="place" role="group" aria-label="Where it was revealed">
+            <button data-place="" aria-pressed="true">All</button>
+            <button data-place="makkah" aria-pressed="false">Makkah</button>
+            <button data-place="madinah" aria-pressed="false">Madinah</button>
+          </div>
+          <input id="find" type="search" placeholder="Surah name or 2:255" aria-label="Find a surah or verse"></header>
+        <ol id="all-surahs"></ol>
+      </section>`;
+    renderIndex();
+  }
+  $('#begin').href = `#/${last?.id ?? 1}`;
+  $('#begin').textContent = last ? `Continue ${last.name}` : 'Start with Al-Fatihah';
+  if (!bookOpened) {
+    bookOpened = true;
+    await Promise.race([document.fonts.ready, new Promise((resolve) => { setTimeout(resolve, 1500); })]);
+    setTimeout(() => $('.book')?.classList.add('open'), 500);
+  }
+}
+
+function renderIndex() {
+  const place = $('#place [aria-pressed=true]').dataset.place;
+  const { found, verse } = findSurahs($('#find').value);
+  $('#all-surahs').innerHTML = found.filter((s) => !place || s.place === place).map((s) => `
+    <li><a href="#/${s.id}${verse}">
+      <span class="star">${s.id}</span>
+      <span><b>${esc(s.name)}</b><small>${esc(s.meaning)}</small><small>${s.verses} verses</small></span>
+      <span class="ar" lang="ar">${esc(s.arabic)}</span>
+    </a></li>`).join('') || '<li class="empty">No surah matches. Try a name, a number, or 2:255.</li>';
+}
+
+$('#home').addEventListener('input', renderIndex);
+$('#home').addEventListener('click', (event) => {
+  const chosen = event.target.closest('[data-place]');
+  if (!chosen) return;
+  for (const button of $('#place').children) button.setAttribute('aria-pressed', button === chosen);
+  renderIndex();
+});
+$('#home').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.id === 'find') $('#all-surahs a')?.click();
+});
+
 /* ---------- Surah list ---------- */
 
-function renderSurahs() {
-  const query = $('#search').value.trim().toLowerCase();
+/* By name, number, or a verse such as 2:255. */
+function findSurahs(text) {
+  const query = text.trim().toLowerCase();
   const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
   const reference = query.match(/^(\d+)\s*:\s*(\d+)$/);
   const found = surahs.filter((s) => reference
     ? s.id === +reference[1]
     : !query || String(s.id) === query || s.arabic.includes(query)
       || (plain(query) && plain(s.name + s.meaning).includes(plain(query))));
+  return { found, verse: reference ? `/${+reference[2]}` : '' };
+}
+
+function renderSurahs() {
+  const { found, verse } = findSurahs($('#search').value);
   $('#surah-list').innerHTML = found.map((s) => `
-    <li><a href="#/${s.id}${reference ? `/${+reference[2]}` : ''}" ${s.id === current.id ? 'aria-current="page"' : ''}>
+    <li><a href="#/${s.id}${verse}" ${s.id === current.id ? 'aria-current="page"' : ''}>
       <span class="no">${s.id}</span>
       <span>${esc(s.name)}<small>${esc(s.meaning)}</small></span>
       <span class="ar" lang="ar">${esc(s.arabic)}</span>
@@ -122,10 +200,13 @@ async function route() {
   const isProphets = location.hash.startsWith('#/prophets');
   const isLearn = location.hash === '#/learn';
   const isAdhkar = location.hash === '#/adhkar';
+  const isHome = ['', '#/'].includes(location.hash);
   document.body.classList.toggle('asking', isAsk);
   document.body.classList.toggle('prophets', isProphets);
   document.body.classList.toggle('learning', isLearn);
   document.body.classList.toggle('adhkar', isAdhkar);
+  document.body.classList.toggle('home', isHome);
+  $('#home').hidden = !isHome;
   $('#adhkar').hidden = !isAdhkar;
   $('#go-adhkar').toggleAttribute('aria-current', isAdhkar);
   $('#learn').hidden = !isLearn;
@@ -136,7 +217,13 @@ async function route() {
   $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
   $('#go-prophets').toggleAttribute('aria-current', isProphets);
-  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isHome);
+  if (isHome) {
+    stop();
+    if (settings.last) $('#go-read').href = `#/${settings.last}`;
+    scrollTo(0, 0);
+    return showHome();
+  }
   if (isLearn) {
     stop();
     document.title = 'Learn · Fahm';
@@ -172,7 +259,7 @@ async function route() {
       $('#reader').innerHTML = '<p class="empty">This surah could not be loaded. Check your connection, then reload.</p>';
       return;
     }
-    if (location.hash.split('/')[1] !== id && location.hash) return; // moved on while loading
+    if (location.hash.split('/')[1] !== id) return; // moved on while loading
     current = { id: surah.id, lang, verses: data.verses };
     renderSurah(surah, data);
     renderSurahs();
@@ -181,6 +268,8 @@ async function route() {
   }
   document.title = `${surah.name} · Fahm`;
   $('#go-read').href = `#/${surah.id}`;
+  settings.last = surah.id; // for Continue on the home page
+  localStorage.setItem('settings', JSON.stringify(settings));
   $('#surahs').classList.remove('open');
   if (verse) {
     const target = $(`#v${+verse}`);

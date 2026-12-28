@@ -343,6 +343,22 @@ def passage(surah_id: int, first: int, last: int, lang: Language = "en"):
     return verses
 
 
+@app.get("/api/opening")
+def opening():
+    """The first two pages of the Quran, for the book on the home page: {surah: [verse, ...]}"""
+    with Session() as db:
+        rows = db.execute(
+            select(Verse.surah_id, Verse.number, Word.text)
+            .join(Word, Word.verse_id == Verse.id)
+            .where((Verse.surah_id == 1) | ((Verse.surah_id == 2) & (Verse.number <= 5)))
+            .order_by(Verse.id, Word.position)
+        ).all()
+    pages = {1: defaultdict(list), 2: defaultdict(list)}
+    for surah_id, number, text in rows:
+        pages[surah_id][number].append(text)
+    return {str(s): [" ".join(words) for words in verses.values()] for s, verses in pages.items()}
+
+
 @app.get("/api/adhkar")
 def all_adhkar():
     return adhkar.collection()

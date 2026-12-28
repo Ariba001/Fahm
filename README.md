@@ -5,6 +5,7 @@ Learn to read, pronounce and understand the Quran, word by word.
 
 ## What works now
 
+- A home page with a mushaf that opens, and all the surahs to choose from
 - All 114 surahs in a word-by-word or plain reading view
 - Meanings and translations in English, Urdu and Hindi
 - Tap a word to see its letters, vowel marks, tajweed rules, stop sign, root and grammar

@@ -1,6 +1,8 @@
 import pytest
 
-from quran_tutor.db import DB_PATH
+from sqlalchemy import select
+
+from quran_tutor.db import DB_PATH, Session, Verse
 
 if not DB_PATH.exists():
     pytest.skip("database not built", allow_module_level=True)
@@ -53,3 +55,13 @@ def test_meaning_key_ignores_filler():
 
 def test_app_is_served():
     assert "Fahm" in client.get("/").text
+
+
+def test_the_opening_pages():
+    pages = client.get("/api/opening").json()
+    assert [len(pages["1"]), len(pages["2"])] == [7, 5]
+    with Session() as db:
+        for surah, verses in pages.items():
+            rows = db.scalars(select(Verse.text).where(Verse.surah_id == int(surah), Verse.number <= len(verses)))
+            for shown, text in zip(verses, rows, strict=True):
+                assert text.endswith(shown)  # 2:1 also holds the bismillah

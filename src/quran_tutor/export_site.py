@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from . import adhkar, lessons, meanings, prophets, symbols
-from .api import surahs
+from .api import opening, surahs
 from .db import DATA_DIR, Hadith, Session, Verse, Word, WordMeaning
 from .grammar import describe
 from .ingest import RECITER, TRANSLATIONS
@@ -173,6 +173,7 @@ def main():
     write("info", info(kinds))
     write("course", course())
     write("adhkar", adhkar.collection())
+    write("opening", opening())
     write("prophets", {p: prophets.details(p) for p in prophets.PROPHETS})
     found, books = hadiths()
     write("hadiths", found)
