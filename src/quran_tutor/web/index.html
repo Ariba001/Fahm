@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quran Tutor</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Mukta:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#/1">Quran Tutor</a>
+    <button id="open-surahs" class="plain only-small">Surahs</button>
+    <nav class="tools">
+      <div class="segmented" id="mode" role="group" aria-label="View">
+        <button data-value="words">Word by word</button>
+        <button data-value="reading">Reading</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="colours"> Tajweed</label>
+      <select id="lang" aria-label="Meaning language">
+        <option value="en">English</option>
+        <option value="ur">اردو</option>
+        <option value="hi">हिन्दी</option>
+      </select>
+      <button id="open-signs" class="plain">Signs guide</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside id="surahs" aria-label="Surahs">
+      <input id="search" type="search" placeholder="Surah name or 2:255" aria-label="Find a surah or verse">
+      <ol id="surah-list"></ol>
+    </aside>
+    <main id="reader" tabindex="-1"></main>
+    <aside id="word" aria-label="Word details" aria-live="polite"></aside>
+  </div>
+
+  <dialog id="signs" aria-label="Signs guide"></dialog>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

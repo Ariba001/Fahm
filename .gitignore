@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local data (rebuild with `uv run quran-tutor-load`)
+data/
+*.db
+*.sqlite3
+
+# Editors / OS / logs
+.vscode/
+.idea/
+.DS_Store
+*.log
