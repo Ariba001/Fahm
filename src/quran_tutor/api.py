@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from collections import defaultdict
 from pathlib import Path
 from typing import Literal
@@ -15,12 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from . import lessons, prophets, recitation
+from . import lessons, meanings, prophets, recitation
 from .chat_agent import ask, full_source
 from .db import DATA_DIR, DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
 from .llm import MissingKey
 from .symbols import explain_rules, guide, read_word, with_families
+from .translation_check import compare
 from .tutor import LessonMoved, Tutor
 from .word_agent import explain
 from .words import grouped_usages
@@ -30,12 +32,13 @@ EXAMPLES_PER_MEANING = 5
 HADITHS_PER_PAGE = 10
 LONGEST_PASSAGE = 60
 
-app = FastAPI(title="Quran Tutor")
+app = FastAPI(title="Fahm")
 TUTOR = Tutor(DATA_DIR, recitation.available)
 
 if not DB_PATH.exists():
     raise RuntimeError("Quran database not found. Build it with: uv run quran-tutor-load")
 Base.metadata.create_all(engine)  # adds the explanations table to an older database
+meanings.apply()
 
 
 @app.get("/api/surahs")
@@ -209,7 +212,7 @@ class StepAnswer(BaseModel):
 
 @app.get("/api/tutor")
 def tutor(lang: Language = "en"):
-    return TUTOR.progress(lang)
+    return {**TUTOR.progress(lang), "checks_translation": bool(os.getenv("GROQ_API_KEY"))}
 
 
 @app.get("/api/tutor/check")
@@ -235,6 +238,26 @@ def answer_step(body: StepAnswer, lang: Language = "en"):
         return TUTOR.answer(body.lesson, body.number, body.answer, lang, body.skip)
     except LessonMoved:
         raise HTTPException(409, "This step was already answered") from None
+
+
+class OwnTranslation(BaseModel):
+    surah: int
+    verse: int
+    text: str = Field(min_length=1, max_length=1500)
+
+
+@app.post("/api/tutor/translation")
+def check_translation(body: OwnTranslation, lang: Language = "en"):
+    """Compare the learner's own translation with the verse. Nothing is saved or scored."""
+    if (body.surah, body.verse) not in lessons.course():
+        raise HTTPException(404, "This verse is not in the course")
+    if not body.text.strip():
+        raise HTTPException(422, "Nothing was written")
+    try:
+        return compare((body.surah, body.verse), body.text.strip(), lang)
+    except Exception:
+        logging.exception("The translation check failed")
+        raise HTTPException(503, "The translation could not be checked") from None
 
 
 @app.post("/api/tutor/unskip/{surah_id}/{number}")

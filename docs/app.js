@@ -1,0 +1,640 @@
+import { aboutHtml, aboutTitle, mountReciter } from './recite.js';
+import { createTutor } from './tutor.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => escapes[c]);
+
+const settings = { mode: 'words', colours: true, lang: 'en', ...load() };
+const audio = new Audio();
+let surahs = [];
+let current = { id: null, lang: null, verses: [] };
+let canListen = false; // is the speech model installed?
+let reciting = null; // { number, close }
+let playing = null; // { verse, keepGoing }
+
+function load() {
+  try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; }
+}
+
+async function get(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+  return response.json();
+}
+
+const arabic = (parts) => parts
+  .map(([text, family]) => (family ? `<span class="${family}">${esc(text)}</span>` : esc(text)))
+  .join('');
+const arabicNumber = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+/* ---------- Settings ---------- */
+
+function applySettings() {
+  localStorage.setItem('settings', JSON.stringify(settings));
+  document.body.classList.toggle('reading', settings.mode === 'reading');
+  document.body.classList.toggle('colours', settings.colours);
+  $('#colours').checked = settings.colours;
+  $('#lang').value = settings.lang;
+  for (const button of $('#mode').children) {
+    button.setAttribute('aria-pressed', button.dataset.value === settings.mode);
+  }
+}
+
+/* ---------- Surah list ---------- */
+
+function renderSurahs() {
+  const query = $('#search').value.trim().toLowerCase();
+  const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const reference = query.match(/^(\d+)\s*:\s*(\d+)$/);
+  const found = surahs.filter((s) => reference
+    ? s.id === +reference[1]
+    : !query || String(s.id) === query || s.arabic.includes(query)
+      || (plain(query) && plain(s.name + s.meaning).includes(plain(query))));
+  $('#surah-list').innerHTML = found.map((s) => `
+    <li><a href="#/${s.id}${reference ? `/${+reference[2]}` : ''}" ${s.id === current.id ? 'aria-current="page"' : ''}>
+      <span class="no">${s.id}</span>
+      <span>${esc(s.name)}<small>${esc(s.meaning)}</small></span>
+      <span class="ar" lang="ar">${esc(s.arabic)}</span>
+    </a></li>`).join('') || '<li class="empty">No surah matches. Try a name, a number, or 2:255.</li>';
+}
+
+/* ---------- Reader ---------- */
+
+function renderSurah(surah, data) {
+  const { lang } = settings;
+  const words = (verse) => verse.words.map((w) => `
+    <button class="w" data-word="${w.id}" data-position="${w.position}" aria-pressed="false">
+      <span class="ar" lang="ar">${arabic(w.parts)}</span>
+      <span class="gloss" lang="${lang}">${esc(w.meaning)}</span>
+    </button>`).join('');
+  $('#reader').innerHTML = `
+    <div class="title">
+      <h1 class="ar" lang="ar">${esc(surah.arabic)}</h1>
+      <p>${esc(surah.name)}, “${esc(surah.meaning)}”. ${surah.verses} verses, revealed in ${surah.place === 'makkah' ? 'Makkah' : 'Madinah'}.</p>
+      <button data-play-surah>Listen to surah</button>
+    </div>
+    ${surah.bismillah ? '<p class="bismillah ar" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَـٰنِ ٱلرَّحِيمِ</p>' : ''}
+    ${data.verses.map((v) => `
+      <article class="verse" id="v${v.number}">
+        <div class="verse-head"><b>${surah.id}:${v.number}</b>
+          <button class="plain" data-play="${v.number}">Listen</button>
+          ${canListen ? `<button class="plain" data-open-recite="${v.number}">Recite</button>` : ''}</div>
+        <div class="words">${words(v)}<span class="end" lang="ar">﴿${arabicNumber(v.number)}﴾</span></div>
+        <p class="meaning" lang="${lang}">${esc(v.translation)}</p>
+      </article>`).join('')}
+    <p class="source">Arabic text: <a href="https://tanzil.net">Tanzil Project</a>.
+      Translation: ${esc(data.source)}, via Quran.com. Recitation: Mishary Alafasy.
+      Grammar: <a href="https://corpus.quran.com">Quranic Arabic Corpus</a>.</p>`;
+}
+
+function closeRecite() {
+  reciting?.close();
+  reciting = null;
+}
+
+function openRecite(number) {
+  const same = reciting?.number === number;
+  closeRecite();
+  if (same) return;
+  stop();
+  const verse = current.verses.find((v) => v.number === number);
+  const box = document.createElement('div');
+  $(`#v${number}`).append(box);
+  const unmount = mountReciter(box, {
+    surah: current.id, verse: number, words: verse.words, lang: settings.lang, esc, arabic,
+    findAudio: async (position) => (await get(`/api/words/${verse.words.find((w) => w.position === position).id}`)).audio,
+  });
+  reciting = { number, close: () => { unmount(); box.remove(); } };
+}
+
+async function route() {
+  const isAsk = location.hash === '#/ask';
+  const isProphets = location.hash.startsWith('#/prophets');
+  const isLearn = location.hash === '#/learn';
+  document.body.classList.toggle('asking', isAsk);
+  document.body.classList.toggle('prophets', isProphets);
+  document.body.classList.toggle('learning', isLearn);
+  $('#learn').hidden = !isLearn;
+  $('#go-learn').toggleAttribute('aria-current', isLearn);
+  tutor.close();
+  closeRecite();
+  $('#ask').hidden = !isAsk;
+  $('#prophets').hidden = !isProphets;
+  $('#go-ask').toggleAttribute('aria-current', isAsk);
+  $('#go-prophets').toggleAttribute('aria-current', isProphets);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn);
+  if (isLearn) {
+    stop();
+    document.title = 'Learn · Fahm';
+    return tutor.open();
+  }
+  if (isProphets) {
+    stop();
+    return showProphets(location.hash.split('/')[2]);
+  }
+  if (isAsk) {
+    stop();
+    document.title = 'Ask · Fahm';
+    $('#question').focus();
+    return;
+  }
+  const [, id = '1', verse, wordId] = location.hash.split('/');
+  const surah = surahs.find((s) => s.id === +id) ?? surahs[0];
+  if (current.id !== surah.id || current.lang !== settings.lang) {
+    if (current.id !== surah.id) {
+      stop();
+      closePanel();
+      if (!wordId) emptyPanel();
+    }
+    const { lang } = settings;
+    let data;
+    try {
+      data = await get(`/api/surahs/${surah.id}?lang=${lang}`);
+    } catch {
+      $('#reader').innerHTML = '<p class="empty">This surah could not be loaded. Check your connection, then reload.</p>';
+      return;
+    }
+    if (location.hash.split('/')[1] !== id && location.hash) return; // moved on while loading
+    current = { id: surah.id, lang, verses: data.verses };
+    renderSurah(surah, data);
+    renderSurahs();
+    $('#surah-list [aria-current]')?.scrollIntoView({ block: 'nearest' });
+    scrollTo(0, 0);
+  }
+  document.title = `${surah.name} · Fahm`;
+  $('#go-read').href = `#/${surah.id}`;
+  $('#surahs').classList.remove('open');
+  if (verse) {
+    const target = $(`#v${+verse}`);
+    target?.scrollIntoView();
+    // Lines change height when the Arabic font arrives, so settle the position again.
+    if (document.fonts.status === 'loading') document.fonts.ready.then(() => target?.scrollIntoView());
+  }
+  if (wordId) showWord(+wordId);
+}
+
+/* ---------- Word panel ---------- */
+
+const rows = (items, symbol, body) => `<ul class="rows">${items.map((item) => `
+  <li><span class="ar" lang="ar">${symbol(item)}</span><div>${body(item)}</div></li>`).join('')}</ul>`;
+const onCarrier = (mark) => `ـ${esc(mark.char)}`;
+const named = (item) => `<strong>${esc(item.name)}</strong><p>${esc(item.how)}</p>`;
+const stopSign = (s) => `<strong>${esc(s.name)}</strong> <span class="action ${s.action}">${esc(s.label)}</span><p>${esc(s.how)}</p>`;
+
+function emptyPanel() {
+  $('#word').innerHTML = `<h3>Tap any word</h3>
+    <p class="note">You will see its letters, how to say it, its root, and what the same word means in other surahs.</p>`;
+}
+
+async function showWord(id) {
+  let w;
+  try { w = await get(`/api/words/${id}`); } catch {
+    $('#word').innerHTML = '<p class="note">This word could not be loaded. Try again.</p>';
+    return;
+  }
+  document.querySelectorAll('.w[aria-pressed=true]').forEach((el) => el.setAttribute('aria-pressed', 'false'));
+  $(`.w[data-word="${id}"]`)?.setAttribute('aria-pressed', 'true');
+  const lang = w.meanings[settings.lang] ? settings.lang : 'en';
+  const { total, groups } = w.occurrences;
+  const letters = (l) => `<strong>${esc(l.name)}</strong>${l.say ? `<em>${esc(l.say)}</em>` : ''}
+    <p>${esc(l.how)}${l.marks.map((m) => `<br><strong>${esc(m.name)}:</strong> ${esc(m.how)}`).join('')}</p>`;
+  const panel = $('#word');
+  panel.innerHTML = `
+    <button class="plain close" data-close>Close</button>
+    <p class="big ar" lang="ar">${arabic(w.parts)}</p>
+    <p class="say">${esc(w.transliteration)}</p>
+    <p class="main" lang="${lang}">${esc(w.meanings[lang])}</p>
+    <div class="actions">
+      ${w.audio ? `<button class="plain" data-say="${esc(w.audio)}">Hear this word</button>` : ''}
+    </div>
+    <section id="study"><button class="primary" data-explain="${w.id}">Explain this word</button></section>
+    ${w.stops.length ? `<section><h3>At this word</h3>${rows(w.stops, onCarrier, stopSign)}</section>` : ''}
+    ${w.places.length ? `<section><h3>Page sign</h3>${rows(w.places, (p) => esc(p.char), named)}</section>` : ''}
+    <section><h3>Letters</h3>${rows(w.letters, (l) => esc(l.display), letters)}</section>
+    ${w.rules.length ? `<section><h3>Tajweed</h3>${rows(w.rules, (r) => `<span class="key ${r.family}">${esc(r.text)}</span>`, named)}</section>` : ''}
+    <section><h3>Grammar</h3><dl class="facts">
+      ${w.root ? `<div><dt>Root</dt><dd class="ar" lang="ar">${esc(w.root)}</dd></div>` : ''}
+      ${w.lemma ? `<div><dt>Dictionary form</dt><dd class="ar" lang="ar">${esc(w.lemma)}</dd></div>` : ''}
+      ${w.grammar.map((g) => `<div><dt>${esc(g.label)}${g.details ? `, ${esc(g.details)}` : ''}</dt><dd class="ar" lang="ar">${esc(g.text)}</dd></div>`).join('')}
+    </dl></section>
+    ${total > 1 ? `<section><h3>Meaning across the Quran</h3>
+      <p class="note">Used ${total} times. Grouped by its English word-by-word translation.</p>
+      ${groups.slice(0, 12).map((g, i) => `<details class="sense" ${i < 2 ? 'open' : ''}>
+        <summary>${esc(g.meaning)} <span class="count">${g.count}×</span>${g.here ? ' <span class="here">here</span>' : ''}</summary>
+        ${g.examples.map((e) => `<a href="#/${e.surah}/${e.verse}/${e.word_id}"><span>${esc(surahs[e.surah - 1].name)} ${e.surah}:${e.verse}</span><span class="ar" lang="ar">${arabic(e.parts)}</span></a>`).join('')}
+      </details>`).join('')}
+      ${groups.length > 12 ? `<p class="note">And ${groups.length - 12} rarer translations.</p>` : ''}
+    </section>` : ''}`;
+  panel.classList.add('open');
+  panel.scrollTop = 0;
+}
+
+const steps = {
+  collect: 'Finding every use of this word',
+  read_context: 'Reading it in each verse',
+  research_tafsir: 'Searching the commentary',
+  write: 'Writing the explanation',
+  check: 'Checking it against the verses',
+  retry: 'Fixing what the reviewer found',
+};
+
+async function explainWord(id) {
+  const box = $('#study');
+  const { lang } = settings;
+  const isCurrent = () => box.isConnected; // the learner may tap another word meanwhile
+  const done = new Set();
+  const progress = () => {
+    // Steps report when they finish, so the next unfinished one is in progress.
+    const order = ['collect', 'read_context', 'research_tafsir', 'write', ...(done.has('retry') ? ['retry'] : []), 'check'];
+    const active = order.find((step) => !done.has(step));
+    box.innerHTML = `<ul class="steps" role="status">${order.map((step) => `
+      <li class="${done.has(step) ? 'done' : step === active ? 'active' : ''}">${steps[step]}</li>`).join('')}</ul>`;
+  };
+  const fail = (message) => {
+    if (isCurrent()) box.innerHTML = `<p class="note">${esc(message)}</p><button class="primary" data-explain="${id}">Try again</button>`;
+  };
+  progress();
+  try {
+    await stream(`/api/words/${id}/explain?lang=${lang}`, null, (event) => {
+      if (!isCurrent()) return;
+      if (event.step) { done.add(event.step); progress(); }
+      if (event.error) fail(event.error);
+      if (event.result) box.innerHTML = studyHtml(event.result, lang);
+    });
+  } catch {
+    fail('The explanation could not be loaded. Check that the server is running.');
+  }
+}
+
+/* The agents send one JSON object per line while they work. */
+async function stream(path, body, onEvent) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let last = {};
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) { last = JSON.parse(line); onEvent(last); }
+  }
+  if (!last.result && !last.error) throw new Error('The stream ended early');
+}
+
+function studyHtml(study, lang) {
+  const places = (sense) => sense.usages.map((u) => `<a href="#/${u.surah}/${u.verse}/${u.word_id}">${u.surah}:${u.verse}</a>`).join(' ');
+  return `
+    <h3>What it means here</h3>
+    <p lang="${lang}">${esc(study.here)}</p>
+    ${study.tafsir ? `<blockquote>${esc(study.tafsir.quote)}<cite>${esc(study.tafsir.source)}</cite></blockquote>` : ''}
+    ${study.senses.length > 1 ? `<h3>Its meanings</h3>
+      <p lang="${lang}">${esc(study.link)}</p>
+      <ul class="senses">${study.senses.map((s) => `<li>
+        <p lang="${lang}"><strong>${esc(s.meaning)}</strong>${s.here ? ' <span class="here">here</span>' : ''}<br>${esc(s.explanation)}</p>
+        <p class="places">${places(s)}</p></li>`).join('')}</ul>` : ''}
+    ${study.doubts.length ? `<p class="doubt">The reviewer still had doubts: ${esc(study.doubts.join(' '))}</p>` : ''}
+    <p class="note">Written by AI from ${study.studied} of ${study.total} uses. Check important points with a teacher.</p>`;
+}
+
+function closePanel() {
+  $('#word').classList.remove('open');
+}
+
+/* ---------- Ask page ---------- */
+
+let thread = crypto.randomUUID?.() ?? '00000000-0000-4000-8000-' + String(Date.now()).slice(-12);
+let asking = false;
+const starters = [
+  'What do the Quran and hadith say about patience?',
+  'How should we treat our neighbours?',
+  'माता-पिता के बारे में क़ुरआन क्या कहता है?',
+  'روزے کا مقصد کیا ہے؟',
+  'Show me 2:255',
+];
+const chatSteps = {
+  plan: 'Understanding the question',
+  quran_researcher: 'Searching the Quran',
+  hadith_researcher: 'Searching Bukhari and Muslim',
+  write: 'Writing the answer',
+  retry: 'Fixing what the reviewer found',
+  verify: 'Checking it against the sources',
+};
+
+function newChat() {
+  $('#chat').innerHTML = `<h1>Ask about the Quran and hadith</h1>
+    <p class="note">Answers come only from the Quran, Sahih al-Bukhari and Sahih Muslim, and always show their sources. Ask in English, Urdu, Hindi or Arabic.</p>
+    <div class="starters">${starters.map((q) => `<button data-ask="${esc(q)}" dir="auto">${esc(q)}</button>`).join('')}</div>`;
+}
+
+async function askQuestion(message) {
+  if (asking || !message.trim()) return;
+  asking = true;
+  $('#ask-form button').disabled = true;
+  if ($('.starters')) $('#chat').innerHTML = '';
+  $('#chat').insertAdjacentHTML('beforeend', `<h2 class="asked" dir="auto">${esc(message)}</h2><div class="answer"></div>`);
+  const box = $('#chat').lastElementChild;
+  box.previousElementSibling.scrollIntoView();
+  const done = new Set();
+  let searching = ['quran', 'hadith'];
+  const progress = () => {
+    const order = ['plan', ...searching.map((s) => `${s}_researcher`), 'write', ...(done.has('retry') ? ['retry'] : []), 'verify'];
+    const active = order.find((step) => !done.has(step));
+    box.innerHTML = `<ul class="steps" role="status">${order.map((step) => `
+      <li class="${done.has(step) ? 'done' : step === active ? 'active' : ''}">${chatSteps[step]}</li>`).join('')}</ul>`;
+  };
+  const fail = (text) => {
+    box.innerHTML = `<p class="note">${esc(text)}</p><button class="plain" data-ask="${esc(message)}">Try again</button>`;
+  };
+  progress();
+  try {
+    await stream('/api/chat', { message, thread }, (event) => {
+      if (event.searching) searching = event.searching;
+      if (event.step) { done.add(event.step); progress(); }
+      if (event.error) fail(event.error);
+      if (event.result) box.innerHTML = answerHtml(event.result);
+    });
+  } catch {
+    fail('The answer could not be loaded. Check that the server is running.');
+  }
+  asking = false;
+  $('#ask-form button').disabled = false;
+}
+
+let answers = 0;
+function answerHtml(answer) {
+  const id = ++answers;
+  const cite = (n) => `<a class="cite" href="#" data-source="s${id}-${n}" title="${esc(answer.sources[n - 1].label)}">${n}</a>`;
+  return `
+    ${answer.paragraphs.map((p) => `<p lang="${answer.language}" dir="auto">${esc(p.text)}${p.sources.map(cite).join('')}</p>`).join('')}
+    ${answer.advice ? `<p class="advice" lang="${answer.language}" dir="auto">${esc(answer.advice)}</p>` : ''}
+    ${answer.doubts.length ? `<p class="doubt">The reviewer still had doubts: ${esc(answer.doubts.join(' '))}</p>` : ''}
+    ${answer.written_by_ai && answer.sources.length ? '<h2>Sources</h2>' : ''}
+    ${answer.sources.map((s, i) => card(s, i + 1, `s${id}-${i + 1}`, answer.written_by_ai)).join('')}
+    ${answer.written_by_ai ? '<p class="note">The answer is written by AI. The sources are exact. Read them, and check important points with a scholar.</p>' : ''}`;
+}
+
+function card(source, number, id, showNumber) {
+  const badge = showNumber ? `<span class="cite">${number}</span>` : '';
+  const long = source.text.length > 700;
+  const text = `<p lang="${source.text_language}" class="${long ? 'long' : ''}">${esc(source.text)}</p>${long ? '<button class="plain" data-more>Show all</button>' : ''}`;
+  if (source.kind === 'quran') {
+    return `<article class="card" id="${id}">
+      <header>${badge}<b>${esc(source.label)}</b><a href="#/${source.surah}/${source.verse}">Open in reader</a></header>
+      <p class="ar verse-text" lang="ar">${source.words.map(arabic).join(' ')}</p>
+      ${text}</article>`;
+  }
+  return `<article class="card" id="${id}">
+    <header>${badge}<b>${esc(source.label)}</b><span>${esc(source.book)}</span>${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noopener">sunnah.com</a>` : ''}</header>
+    ${text}
+    <details><summary>Arabic text</summary><p class="ar hadith-text" lang="ar">${esc(source.arabic)}</p></details></article>`;
+}
+
+/* ---------- Prophets page: exact texts only, no AI ---------- */
+
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const fullName = (p) => (p.english ? `${p.name} (${p.english})` : p.name);
+
+async function showProphets(id) {
+  const page = $('#prophets');
+  const here = location.hash;
+  let data;
+  try { data = await get(`/api/prophets${id ? `/${encodeURIComponent(id)}` : ''}`); } catch {
+    page.innerHTML = '<p class="empty">This page could not be loaded. <a href="#/prophets">See all prophets</a></p>';
+    return;
+  }
+  if (location.hash !== here) return; // moved on while loading
+  document.title = `${id ? data.name : 'Prophets'} · Fahm`;
+  page.innerHTML = id ? prophetHtml(data) : `
+    <h1>Stories of the prophets</h1>
+    <p class="note">The 25 prophets named in the Quran. Read where the Quran tells their stories, every verse that names them, and the hadiths of Bukhari and Muslim that speak of them. The verses and hadiths are exact texts, not AI answers.</p>
+    <ul class="people">${data.map((p) => `<li><a href="#/prophets/${p.id}">
+      <span class="ar" lang="ar">${esc(p.arabic)}</span>
+      <span><b>${esc(fullName(p))}</b><small>Named in ${count(p.verses, 'verse')}${p.hadiths ? `, ${count(p.hadiths, 'hadith')}` : ''}</small></span>
+    </a></li>`).join('')}</ul>`;
+  scrollTo(0, 0);
+  const first = $('.event', page);
+  if (first) first.open = true;
+}
+
+const passageHtml = (p) => `<section class="passage" data-passage="${p.surah}/${p.first}/${p.last}">
+  <header><b>${esc(p.label)}</b><a href="#/${p.surah}/${p.first}">Open in reader</a></header><div class="body"></div></section>`;
+
+function prophetHtml(p) {
+  const event = (title, passages) => `<details class="event">
+    <summary><b>${esc(title)}</b><span>${passages.map((x) => esc(x.label)).join(' · ')}</span></summary>
+    ${passages.map(passageHtml).join('')}</details>`;
+  return `
+    <a class="plain" href="#/prophets">All prophets</a>
+    <div class="person"><h1>${esc(fullName(p))}</h1><span class="ar" lang="ar">${esc(p.arabic)}</span></div>
+    <p class="note">Named in ${count(p.verses, 'verse')} of the Quran.</p>
+    <h2>His story in the Quran</h2>
+    <p class="note">Under each event you can see where the Quran tells it. Open one to read the verses.</p>
+    ${p.events.map((e) => event(e.title, e.passages)).join('')}
+    ${p.also_named.length ? `<h2>Other verses that name him</h2>
+      <details class="event"><summary><b>${count(p.also_named.length, 'more passage')}</b><span>${p.also_named.map((x) => esc(x.label)).join(' · ')}</span></summary>
+      ${p.also_named.map(passageHtml).join('')}</details>` : ''}
+    <h2>In Bukhari and Muslim</h2>
+    ${p.hadith_note ? `<p class="note">${esc(p.hadith_note)}</p>` : ''}
+    ${p.hadiths ? `<div id="hadiths" data-prophet="${p.id}"></div><button class="primary" data-hadiths>Show ${count(p.hadiths, 'hadith')}</button>`
+    : '<p>No hadith in these two books names him.</p>'}`;
+}
+
+/* Verses are fetched when an event is opened, because some stories are very long. */
+async function openEvent(event) {
+  const { lang } = settings;
+  await Promise.all([...event.querySelectorAll('.passage')].map(async (section) => {
+    const body = $('.body', section);
+    if (body.innerHTML && body.dataset.lang === lang) return;
+    body.dataset.lang = lang;
+    try {
+      const verses = await get(`/api/passages/${section.dataset.passage}?lang=${lang}`);
+      if (body.dataset.lang !== lang) return; // the language changed meanwhile
+      body.innerHTML = verses.map((v) => `<div class="told">
+        <p class="ar verse-text" lang="ar">${v.words.map(arabic).join(' ')} <span class="end">﴿${arabicNumber(v.number)}﴾</span></p>
+        <p lang="${lang}"><span class="no">${v.number}</span> ${esc(v.text)}</p></div>`).join('')
+        + `<p class="note">Translation: ${esc(verses[0].credit)}</p>`;
+    } catch {
+      body.innerHTML = '<p class="note">These verses could not be loaded. Close and open the event to try again.</p>';
+      body.dataset.lang = 'failed';
+    }
+  }));
+}
+
+async function moreHadiths(button) {
+  const box = $('#hadiths');
+  const start = box.children.length;
+  button.disabled = true;
+  try {
+    const { total, hadiths } = await get(`/api/prophets/${box.dataset.prophet}/hadiths?start=${start}&lang=${settings.lang}`);
+    box.insertAdjacentHTML('beforeend', hadiths.map((h, i) => card(h, start + i + 1, `h${start + i}`, false)).join(''));
+    const left = total - box.children.length;
+    button.textContent = `Show more (${left} left)`;
+    if (!left) button.remove();
+  } catch {
+    button.textContent = 'Could not load. Try again';
+  }
+  button.disabled = false;
+}
+
+$('#prophets').addEventListener('toggle', (event) => {
+  if (event.target.matches('.event') && event.target.open) openEvent(event.target);
+}, true);
+
+/* ---------- Learn page ---------- */
+
+const tutor = createTutor({ page: $('#learn'), get, esc, arabic, settings });
+
+/* ---------- Signs guide ---------- */
+
+async function showSigns() {
+  const dialog = $('#signs');
+  if (!dialog.innerHTML || dialog.dataset.lang !== settings.lang) {
+    dialog.dataset.lang = settings.lang;
+    const s = await get('/api/signs');
+    const families = { stretch: 'Stretch', nasal: 'Hum', bounce: 'Bounce', silent: 'Silent or merged' };
+    dialog.innerHTML = `
+      <header><h2>Signs guide</h2><button class="plain" data-close-signs>Close</button></header>
+      <section><h3>Where to stop</h3>${rows(s.stops, onCarrier, stopSign)}</section>
+      <section><h3>Vowels</h3>${rows(s.vowels, onCarrier, named)}</section>
+      <section><h3>Tajweed colours</h3>${Object.entries(families).map(([family, label]) => `
+        <p class="key ${family}"><strong>${label}</strong></p>
+        ${rows(s.tajweed.filter((t) => t.family === family), () => `<span class="key ${family}">●</span>`, named)}`).join('')}</section>
+      <section><h3>Other marks</h3>${rows([...s.marks, ...s.places], (m) => (/\p{M}/u.test(m.char) ? onCarrier(m) : esc(m.char)), named)}</section>
+      <section><h3>Letters</h3>${rows(s.letters, (l) => esc(l.char), named)}</section>
+      ${canListen ? `<section class="about"><h3 lang="${settings.lang}">${esc(aboutTitle(settings.lang))}</h3>${aboutHtml(settings.lang)}</section>` : ''}`;
+  }
+  dialog.showModal();
+}
+
+/* ---------- Audio ---------- */
+
+function play(number, keepGoing = false) {
+  const verse = current.verses[number - 1];
+  if (!verse) return stop();
+  stop();
+  playing = { verse, keepGoing };
+  audio.src = verse.audio;
+  audio.play().catch((error) => {
+    if (error.name !== 'AbortError') { stop(); $(`[data-play="${number}"]`).textContent = 'Audio unavailable'; }
+  });
+  $(`[data-play="${number}"]`).textContent = 'Stop';
+  if (keepGoing) {
+    $('[data-play-surah]').textContent = 'Stop listening';
+    $(`#v${number}`).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  requestAnimationFrame(highlight);
+}
+
+function stop() {
+  audio.pause();
+  if (!playing) return;
+  $(`[data-play="${playing.verse.number}"]`).textContent = 'Listen';
+  $('[data-play-surah]').textContent = 'Listen to surah';
+  document.querySelectorAll('.w.playing').forEach((el) => el.classList.remove('playing'));
+  playing = null;
+}
+
+function highlight() {
+  if (!playing) return;
+  const now = audio.currentTime * 1000;
+  const segment = playing.verse.segments.findLast(([, start]) => start <= now);
+  for (const el of document.querySelectorAll(`#v${playing.verse.number} .w`)) {
+    el.classList.toggle('playing', +el.dataset.position === segment?.[0]);
+  }
+  requestAnimationFrame(highlight);
+}
+
+audio.addEventListener('ended', () => {
+  if (!playing) return;
+  const { verse, keepGoing } = playing;
+  if (keepGoing && verse.number < current.verses.length) play(verse.number + 1, true);
+  else stop();
+});
+
+/* ---------- Events ---------- */
+
+document.addEventListener('click', (event) => {
+  const cited = event.target.closest('[data-source]');
+  if (cited) {
+    event.preventDefault();
+    const source = document.getElementById(cited.dataset.source);
+    document.querySelectorAll('.card.lit').forEach((el) => el.classList.remove('lit'));
+    source.classList.add('lit');
+    source.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const el = event.target.closest('button');
+  if (!el) return;
+  const { word, play: verse, say, explain } = el.dataset;
+  if (word) showWord(+word);
+  else if (explain) explainWord(+explain);
+  else if (verse) playing?.verse.number === +verse ? stop() : play(+verse);
+  else if ('playSurah' in el.dataset) playing?.keepGoing ? stop() : play(1, true);
+  else if (say) { stop(); audio.src = say; audio.play().catch(() => { el.textContent = 'Audio unavailable'; }); }
+  else if (el.dataset.ask) askQuestion(el.dataset.ask);
+  else if ('more' in el.dataset) { el.previousElementSibling.classList.remove('long'); el.remove(); }
+  else if ('hadiths' in el.dataset) moreHadiths(el);
+  else if ('close' in el.dataset) closePanel();
+  else if (el.dataset.openRecite) openRecite(+el.dataset.openRecite);
+  else if ('closeSigns' in el.dataset) $('#signs').close();
+});
+$('#mode').addEventListener('click', (event) => {
+  if (event.target.dataset.value) { settings.mode = event.target.dataset.value; applySettings(); }
+});
+$('#colours').addEventListener('change', (event) => { settings.colours = event.target.checked; applySettings(); });
+$('#lang').addEventListener('change', async (event) => {
+  settings.lang = event.target.value;
+  applySettings();
+  stop();
+  if (document.body.classList.contains('learning')) return tutor.changeLanguage();
+  if (document.body.classList.contains('prophets')) {
+    const box = $('#hadiths');
+    document.querySelectorAll('.event[open]').forEach(openEvent);
+    if (box?.children.length) { // hadiths have an Urdu text too
+      const button = $('[data-hadiths]') ?? box.insertAdjacentElement('afterend', Object.assign(document.createElement('button'), { className: 'primary' }));
+      button.dataset.hadiths = '';
+      box.innerHTML = '';
+      moreHadiths(button);
+    }
+    return;
+  }
+  const selected = $('.w[aria-pressed=true]')?.dataset.word;
+  await route();
+  if (selected) showWord(+selected);
+});
+$('#search').addEventListener('input', renderSurahs);
+$('#search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') $('#surah-list a')?.click();
+});
+$('#open-surahs').addEventListener('click', () => $('#surahs').classList.toggle('open'));
+$('#open-signs').addEventListener('click', showSigns);
+$('#signs').addEventListener('click', (event) => { if (event.target.id === 'signs') event.target.close(); });
+$('#ask-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (asking) return;
+  askQuestion($('#question').value);
+  $('#question').value = '';
+});
+$('#question').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('#ask-form').requestSubmit(); }
+});
+addEventListener('hashchange', route);
+
+applySettings();
+emptyPanel();
+newChat();
+try {
+  [surahs, { available: canListen }] = await Promise.all([get('/api/surahs'), get('/api/recite')]);
+  renderSurahs();
+  await route();
+} catch {
+  $('#reader').innerHTML = '<p class="empty">The app could not start. Check your connection or start the server, then reload this page.</p>';
+}

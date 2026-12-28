@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <title>Fahm: understand the Quran, word by word</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Mukta:wght@400;500;600&family=Noto+Nastaliq+Urdu&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <meta name="content-api" content="https://fahm.mmargus.workers.dev">
+</head>
+<body class="site">
+  <header class="bar">
+    <a class="brand" href="#/1">Fahm</a>
+    <nav class="pages" aria-label="Pages"><a href="#/1" id="go-read">Read</a><a href="#/learn" id="go-learn">Learn</a><a href="#/prophets" id="go-prophets">Prophets</a><a href="#/ask" id="go-ask">Ask</a><a href="about.html">About</a></nav>
+    <button id="open-surahs" class="plain only-small">Surahs</button>
+    <nav class="tools">
+      <div class="segmented" id="mode" role="group" aria-label="View">
+        <button data-value="words">Word by word</button>
+        <button data-value="reading">Reading</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="colours"> Tajweed</label>
+      <select id="lang" aria-label="Meaning language">
+        <option value="en">English</option>
+        <option value="ur">اردو</option>
+        <option value="hi">हिन्दी</option>
+      </select>
+      <button id="open-signs" class="plain">Signs guide</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside id="surahs" aria-label="Surahs">
+      <input id="search" type="search" placeholder="Surah name or 2:255" aria-label="Find a surah or verse">
+      <ol id="surah-list"></ol>
+    </aside>
+    <main id="reader" tabindex="-1"></main>
+    <main id="learn" tabindex="-1" hidden></main>
+    <main id="prophets" tabindex="-1" hidden></main>
+    <main id="ask" hidden>
+      <div id="chat" aria-live="polite"></div>
+      <form id="ask-form">
+        <textarea id="question" rows="1" maxlength="500" dir="auto" placeholder="Ask about the Quran and hadith" aria-label="Your question"></textarea>
+        <button class="primary">Ask</button>
+      </form>
+    </main>
+    <aside id="word" aria-label="Word details" aria-live="polite"></aside>
+  </div>
+
+  <dialog id="signs" aria-label="Signs guide"></dialog>
+  <script src="site.js" type="module"></script>
+</body>
+</html>

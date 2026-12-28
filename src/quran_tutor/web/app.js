@@ -126,7 +126,7 @@ async function route() {
   $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn);
   if (isLearn) {
     stop();
-    document.title = 'Learn · Quran Tutor';
+    document.title = 'Learn · Fahm';
     return tutor.open();
   }
   if (isProphets) {
@@ -135,7 +135,7 @@ async function route() {
   }
   if (isAsk) {
     stop();
-    document.title = 'Ask · Quran Tutor';
+    document.title = 'Ask · Fahm';
     $('#question').focus();
     return;
   }
@@ -152,7 +152,7 @@ async function route() {
     try {
       data = await get(`/api/surahs/${surah.id}?lang=${lang}`);
     } catch {
-      $('#reader').innerHTML = '<p class="empty">This surah could not be loaded. Check that the server is running, then reload.</p>';
+      $('#reader').innerHTML = '<p class="empty">This surah could not be loaded. Check your connection, then reload.</p>';
       return;
     }
     if (location.hash.split('/')[1] !== id && location.hash) return; // moved on while loading
@@ -162,7 +162,7 @@ async function route() {
     $('#surah-list [aria-current]')?.scrollIntoView({ block: 'nearest' });
     scrollTo(0, 0);
   }
-  document.title = `${surah.name} · Quran Tutor`;
+  document.title = `${surah.name} · Fahm`;
   $('#go-read').href = `#/${surah.id}`;
   $('#surahs').classList.remove('open');
   if (verse) {
@@ -411,7 +411,7 @@ async function showProphets(id) {
     return;
   }
   if (location.hash !== here) return; // moved on while loading
-  document.title = `${id ? data.name : 'Prophets'} · Quran Tutor`;
+  document.title = `${id ? data.name : 'Prophets'} · Fahm`;
   page.innerHTML = id ? prophetHtml(data) : `
     <h1>Stories of the prophets</h1>
     <p class="note">The 25 prophets named in the Quran. Read where the Quran tells their stories, every verse that names them, and the hadiths of Bukhari and Muslim that speak of them. The verses and hadiths are exact texts, not AI answers.</p>
@@ -636,5 +636,5 @@ try {
   renderSurahs();
   await route();
 } catch {
-  $('#reader').innerHTML = '<p class="empty">The server is not responding. Start it, then reload this page.</p>';
+  $('#reader').innerHTML = '<p class="empty">The app could not start. Check your connection or start the server, then reload this page.</p>';
 }

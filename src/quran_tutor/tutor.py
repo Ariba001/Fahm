@@ -4,8 +4,8 @@
                  ^────── next step, or again ───────┘
 
 LangGraph pauses the lesson at every step and saves it, so a learner can close the
-app and carry on another day. FSRS decides when each word comes back. No AI is used:
-code asks the questions and keeps the scores.
+app and carry on another day. FSRS decides when each word comes back. No AI is used
+here: code asks the questions and keeps the scores.
 """
 
 import random
@@ -182,6 +182,14 @@ class Tutor:
                 select(Memory).where(Memory.due <= self.today()).order_by(Memory.due, Memory.key)
             ).all()
 
+    def unasked(self):
+        """Other meanings of a known word, in verses passed before each meaning was kept apart."""
+        with self.session() as db:
+            known = set(db.scalars(select(Memory.key)))
+            passed = db.execute(select(Studied.surah, Studied.verse).where(Studied.passed)).all()
+        keys = [w["key"] for v in passed for w in lessons.course().get(tuple(v), []) if "#" in w["key"]]
+        return [k for k in dict.fromkeys(keys) if k not in known]
+
     # ---------- The lesson graph ----------
 
     def build(self):
@@ -215,6 +223,10 @@ class Tutor:
             # Once a word is recognised, ask for it the harder way as well.
             kind = "recall" if row.known and row.right % 2 else "meaning"
             steps.append(lessons.ask_word(kind, ref, self.mixed_up(row.key)))
+        for key in self.unasked()[: MAX_REVIEWS - len(steps)]:
+            ref = random.choice(lessons.places(key, seen))
+            steps.append(lessons.ask_word("meaning", ref, self.mixed_up(key)))
+            known.add(key)
         new_words, verses = 0, 0
         pace = self.setting("learner", {}).get("pace", PACES[0])
         for verse in self.waiting(seen):
@@ -392,7 +404,7 @@ class Tutor:
             return {
                 "learner": self.setting("learner"),
                 "open_lesson": self.open_lesson() is not None,
-                "due": sum(m.due <= self.today() for m in memory),
+                "due": sum(m.due <= self.today() for m in memory) + len(self.unasked()),
                 "next_review": later[0] if later else None,
                 "next_verse": next_verse and f"{lessons.surah_name(next_verse[0])} {next_verse[0]}:{next_verse[1]}",
                 "words": {"known": len(known), "seen": len(memory), "course": len({w["key"] for w in lessons.words().values()})},
@@ -406,7 +418,24 @@ class Tutor:
                         "passed": sum(v[0] == s for v in passed),
                         "verses": sum(v[0] == s for v in course),
                     }
-                    for s in lessons.SURAHS
+                    for s in lessons.FIRST
+                ]
+                + [
+                    {
+                        "id": None,  # verses from many surahs
+                        "name": None,
+                        "passed": sum(v in passed for v in lessons.VERSES),
+                        "verses": len(lessons.VERSES),
+                    }
+                ]
+                + [
+                    {
+                        "id": s,
+                        "name": lessons.surah_name(s),
+                        "passed": sum(v[0] == s for v in passed),
+                        "verses": sum(v[0] == s for v in course),
+                    }
+                    for s in lessons.LAST
                 ],
                 "skipped": [
                     {"surah": s, "verse": v, "label": f"{lessons.surah_name(s)} {s}:{v}"}

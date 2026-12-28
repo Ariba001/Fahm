@@ -238,6 +238,8 @@ progress::-moz-progress-bar { background: var(--lapis); }
 .pairs li { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding: 6px 0; }
 .pairs div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .feedback { margin-top: 20px; padding: 14px 20px 18px; border-radius: 12px; background: var(--side); }
+#own { display: block; width: 100%; margin: 14px 0 6px; padding: 10px 12px; border: 1px solid var(--soft); border-radius: 10px; background: transparent; }
+#compared { margin-bottom: 14px; }
 .feedback strong { font-size: 18px; font-weight: 600; }
 .feedback.good strong { color: var(--nasal); }
 .feedback.bad strong { color: var(--stretch); }
@@ -327,3 +329,13 @@ progress::-moz-progress-bar { background: var(--lapis); }
   .w .ar { font-size: 29px; }
 }
 @media (prefers-reduced-motion: no-preference) { .w { transition: background-color .12s; } }
+
+/* ---------- The version without a server ---------- */
+
+.site #go-ask, .site #ask, .site #study { display: none; }
+.keep { margin-top: 32px; }
+.keep .plain { margin-right: 18px; }
+.about-page { max-width: 68ch; margin: 32px auto; padding: 0 20px 48px; }
+.about-page h2 { margin: 28px 0 8px; font-size: 20px; }
+.about-page p, .about-page li { margin-bottom: 10px; line-height: 1.6; }
+.about-page ul { padding-left: 20px; }

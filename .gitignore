@@ -6,6 +6,7 @@ __pycache__/
 venv/
 .pytest_cache/
 build/
+.wrangler/
 dist/
 
 # Secrets
@@ -14,7 +15,7 @@ dist/
 !.env.example
 
 # Local data (rebuild with `uv run quran-tutor-load`)
-data/
+/data/
 *.db
 *.sqlite3
 

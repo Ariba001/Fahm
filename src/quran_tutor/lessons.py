@@ -8,64 +8,96 @@ import re
 from collections import Counter
 from functools import lru_cache
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 
 from .db import Session, Surah, Translation, Verse, Word, WordMeaning
 from .symbols import LETTERS, with_families
 
-SURAHS = [1, *range(114, 104, -1)]  # Al-Fatihah, then the last ten, shortest first
+FIRST = [1, *range(114, 104, -1)]  # Al-Fatihah, then the last ten, shortest first
+# Known verses that hold most of the 300 commonest words. Each one adds only a few new words.
+VERSES = [
+    (21, 10), (29, 42), (53, 39), (4, 110), (3, 32), (15, 49), (15, 50), (57, 2), (2, 21), (20, 11),
+    (6, 127), (71, 5), (25, 51), (14, 7), (19, 30), (67, 13), (87, 16), (87, 17), (31, 9), (49, 10),
+    (20, 46), (5, 9), (45, 30), (85, 11), (3, 190), (6, 160), (68, 7), (82, 19), (43, 76), (3, 8),
+    (2, 3), (62, 10), (23, 51), (27, 59), (22, 75), (3, 53), (43, 67), (39, 27), (76, 9), (63, 11),
+    (26, 26), (40, 59), (19, 92), (56, 57), (16, 50), (39, 44), (20, 9), (20, 55), (23, 78), (15, 99), (25, 74), (20, 24), (42, 43), (29, 2), (86, 5), (2, 2), (7, 180), (3, 102), (3, 42), (2, 152), (2, 153), (20, 19), (23, 16), (37, 109), (84, 7), (6, 1), (5, 74), (15, 9), (30, 17), (9, 119), (10, 9), (18, 46), (47, 7), (23, 97), (25, 54), (2, 156), (11, 6), (10, 64), (21, 83),
+    (37, 79), (55, 19), (55, 22), (64, 13), (76, 3), (29, 57), (6, 162), (6, 163), (26, 83), (55, 60), (34, 28), (2, 255), (17, 82), (47, 24), (25, 71), (92, 13), (33, 41), (28, 56),
+]
+LAST = [*range(104, 92, -1)]
+SURAHS = FIRST + LAST  # taught in full
 OPTIONS = 4
-MIN_ORDER_WORDS = 3
+ORDER_WORDS = range(3, 13)  # a longer verse is too much to put in order
 CHECK = {"letter": 4, "read": 4, "word": 12}
 
-# The source leaves these small words in English. Filled in by hand for the lessons.
-HINDI = {
-    (105, 1, 6): "वालों के साथ", (105, 2, 4): "में", (105, 4, 3): "की",
-    (106, 4, 3): "से", (106, 4, 6): "से", (107, 3, 3): "पर", (107, 5, 3): "से",
-    (109, 2, 1): "नहीं", (110, 2, 4): "में", (111, 1, 3): "अबू", (111, 3, 3): "वाली",
-    (111, 5, 1): "में", (111, 5, 4): "की", (113, 2, 1): "से", (113, 3, 1): "और से",
-    (113, 4, 1): "और से", (113, 4, 4): "में", (113, 5, 1): "और से", (114, 4, 1): "से",
-    (114, 5, 3): "में", (114, 6, 1): "से",
+# One dictionary form can have meanings that must be learned one by one. The first meaning
+# taught keeps the plain key, and the others are found by their English meaning.
+SENSES = {
+    "دِين": {"religion": r"religion|faith"},
+    "لَهَب": {"flame": r"flame|blaz"},
+    "آمَنَ": {"believe": r"believ|faith"},
+    "أَغْنَى": {"rich": r"self-suff|rich"},
+    "أَحَد": {"any": r"\bany|\bno one"},
+    "إِنّ": {"only": r"\bonly\b"},
+    "مِن": {"any": r"\bany\b"},
+    "ذا": {"this": r"\bthis\b|\bthese\b"},
+    "كَفَرَ": {"ungrateful": r"ungrateful|thankless"},
+    "خَيْر": {"good": r"\bgood\b", "wealth": r"wealth"},
+    "شَرّ": {"worst": r"worst"},
+    "كِتاب": {"record": r"record"},
+    "مَثَل": {"example": r"example|parable"},
 }
 
 
-def key_of(lemma, text):
+def key_of(lemma, text, meaning="", grammar=()):
     """What counts as one word to learn. Pronouns have no dictionary form in the data."""
-    return lemma or "=" + re.sub(r"[^\u0621-\u064a\u0671]", "", text)
+    if not lemma:
+        return "=" + re.sub(r"[^\u0621-\u064a\u0671]", "", text)
+    if lemma == "ما" and any("NEG" in part["tags"] for part in grammar):
+        return "ما#not"
+    for sense, pattern in SENSES.get(lemma, {}).items():
+        if re.search(pattern, meaning, re.I):
+            return f"{lemma}#{sense}"
+    return lemma
 
 
 @lru_cache(maxsize=1)
 def frequency():
     """How often each word occurs in the whole Quran."""
     with Session() as db:
-        return Counter(key_of(lemma, text) for lemma, text in db.execute(select(Word.lemma, Word.text)))
+        rows = db.execute(
+            select(Word.lemma, Word.text, WordMeaning.text)
+            .join(WordMeaning, WordMeaning.word_id == Word.id)
+            .where(WordMeaning.language == "en", Word.lemma.is_distinct_from("ما"))
+        )
+        counts = Counter(key_of(*row) for row in rows)
+        for text, grammar in db.execute(select(Word.text, Word.grammar).where(Word.lemma == "ما")):
+            counts[key_of("ما", text, grammar=grammar)] += 1
+        return counts
 
 
 @lru_cache(maxsize=1)
 def course():
     """{(surah, verse): [word, ...]} in teaching order."""
-    order = {surah: i for i, surah in enumerate(SURAHS)}
+    order = {part: i for i, part in enumerate([*FIRST, *VERSES, *LAST])}
     with Session() as db:
         rows = db.execute(
             select(Word, Verse.surah_id, Verse.number)
             .join(Verse, Verse.id == Word.verse_id)
-            .where(Verse.surah_id.in_(SURAHS))
+            .where(Verse.surah_id.in_(SURAHS) | tuple_(Verse.surah_id, Verse.number).in_(VERSES))
         ).all()
         meanings = {}
         for m in db.scalars(
             select(WordMeaning).where(WordMeaning.word_id.in_([w.id for w, _, _ in rows]))
         ):
             meanings.setdefault(m.word_id, {})[m.language] = m.text
-    rows.sort(key=lambda r: (order[r[1]], r[2], r[0].position))
+    rows.sort(key=lambda r: (order.get(r[1], order.get((r[1], r[2]))), r[2], r[0].position))
     verses = {}
     for word, surah, number in rows:
         ref = (surah, number, word.position)
-        if ref in HINDI:
-            meanings[word.id]["hi"] = HINDI[ref]
         verses.setdefault((surah, number), []).append(
             {
                 "ref": ref,
-                "key": key_of(word.lemma, word.text),
+                "key": key_of(word.lemma, word.text, meanings[word.id]["en"], word.grammar),
                 "root": word.root,
                 "parts": with_families(word.tajweed),
                 "say": word.transliteration,
@@ -106,7 +138,7 @@ def core(text):
 
 def too_close(a, b):
     """Two words that would make an unfair pair of options."""
-    if a["key"] == b["key"] or (a["root"] and a["root"] == b["root"]):
+    if a["key"].split("#")[0] == b["key"].split("#")[0] or (a["root"] and a["root"] == b["root"]):
         return True
     if core(a["meanings"]["en"]) & core(b["meanings"]["en"]):
         return True
@@ -157,7 +189,7 @@ def verse_steps(verse, known, mixed_up, recite=False):
     if gaps := [r for r in quiz if find(r)["root"]] or [w["ref"] for w in first.values() if w["root"]]:
         ref = random.choice(gaps)
         steps.append(ask_word("gap", ref, mixed_up(find(ref)["key"]), verse))
-    if len(course()[verse]) >= MIN_ORDER_WORDS:
+    if len(course()[verse]) in ORDER_WORDS:
         steps.append(ask_order(verse))
     if recite:
         steps.append({"kind": "recite", "verse": verse})

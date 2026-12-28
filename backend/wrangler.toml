@@ -1,0 +1,19 @@
+# Settings for Cloudflare. The Client ID and Client Secret are NOT here. They are added with:
+#   npx wrangler secret put QF_CLIENT_ID
+#   npx wrangler secret put QF_CLIENT_SECRET
+name = "fahm"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+QF_ENV = "production"
+SITES = "https://ariba001.github.io"
+
+# Answers are kept here for five days. Cloudflare creates it at the first deploy.
+[[kv_namespaces]]
+binding = "VERSES"
+
+[observability]
+enabled = true

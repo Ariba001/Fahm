@@ -15,6 +15,8 @@ const TEXT = {
     letter: 'Which letter is this?', read: 'How is this word read?', word: 'What does this word mean?',
     meaning: 'What does this word mean?', recall: 'Which word means this?', gap: 'Which word is missing?',
     order: 'Put the meanings in the order of the Arabic words', listen: 'Listen, and follow the words', words: 'Words in this verse', seen: 'Seen before', skip: 'Skip', skipVerse: 'Skip this verse', skipped: 'Skipped verses', learnIt: 'Study it next',
+    common: 'Well-known verses', write: 'Write the meaning here', checkIt: 'Check my meaning', checking: 'Checking…', good: 'You have the meaning of this verse', notYet: 'Not quite the meaning yet', missing: 'You left out', different: 'This means something else', checkNote2: 'An AI service (Groq) compares your words with the translation. It can be wrong.', checkFailed: 'This could not be checked now. Compare it with the translation yourself.',
+    local: 'Your progress is saved only in this browser. Clearing the browser’s data deletes it.', backup: 'Save my progress to a file', restore: 'Open a progress file', replace: 'This replaces the progress in this browser. Continue?', badFile: 'This is not a progress file from this site.', unreviewed: 'A teacher has not reviewed the word meanings yet.',
     tarjuma: 'Say the meaning of this verse in your own words', reveal: 'Show the translation', understood: 'I had the meaning', unsure: 'Not yet, show me again later',
     dontKnow: 'I don’t know', go: 'Continue', right: 'Correct', wrong: 'Not quite', answer: 'The answer', yours: 'You chose', again: 'Once more',
     hear: 'Hear it', clear: 'Clear', submit: 'Check', uses: (n) => `Used ${n} times in the Quran`, stop: 'Stop for now', saved: 'Your place is saved.',
@@ -33,6 +35,8 @@ const TEXT = {
     letter: 'یہ کون سا حرف ہے؟', read: 'یہ لفظ کیسے پڑھا جائے گا؟', word: 'اس لفظ کا کیا مطلب ہے؟',
     meaning: 'اس لفظ کا کیا مطلب ہے؟', recall: 'کس لفظ کا یہ مطلب ہے؟', gap: 'کون سا لفظ غائب ہے؟',
     order: 'معانی کو عربی الفاظ کی ترتیب میں لگائیں', listen: 'سنیں اور الفاظ پر نظر رکھیں', words: 'اس آیت کے الفاظ', seen: 'پہلے دیکھا ہے', skip: 'چھوڑیں', skipVerse: 'یہ آیت چھوڑیں', skipped: 'چھوڑی ہوئی آیات', learnIt: 'اگلے سبق میں پڑھیں',
+    common: 'مشہور آیات', write: 'مطلب یہاں لکھیں', checkIt: 'میرا مطلب جانچیں', checking: 'جانچا جا رہا ہے…', good: 'آپ نے آیت کا مطلب سمجھ لیا', notYet: 'ابھی مطلب پورا درست نہیں', missing: 'یہ رہ گیا', different: 'اس کا مطلب کچھ اور ہے', checkNote2: 'ایک اے آئی سروس (Groq) آپ کے الفاظ کا ترجمے سے موازنہ کرتی ہے۔ اس سے غلطی ہو سکتی ہے۔', checkFailed: 'ابھی جانچ نہیں ہو سکی۔ خود ترجمے سے موازنہ کریں۔',
+    local: 'آپ کی پیش رفت صرف اسی براؤزر میں محفوظ ہے۔ براؤزر کا ڈیٹا صاف کرنے سے یہ مٹ جائے گی۔', backup: 'میری پیش رفت فائل میں محفوظ کریں', restore: 'پیش رفت کی فائل کھولیں', replace: 'اس سے اس براؤزر کی موجودہ پیش رفت بدل جائے گی۔ جاری رکھیں؟', badFile: 'یہ اس سائٹ کی پیش رفت فائل نہیں ہے۔', unreviewed: 'الفاظ کے معانی ابھی کسی استاد نے نہیں جانچے۔',
     tarjuma: 'اس آیت کا مطلب اپنے الفاظ میں بیان کریں', reveal: 'ترجمہ دکھائیں', understood: 'مجھے مطلب آ گیا', unsure: 'ابھی نہیں، بعد میں دوبارہ دکھائیں',
     dontKnow: 'مجھے نہیں معلوم', go: 'آگے بڑھیں', right: 'درست', wrong: 'درست نہیں', answer: 'صحیح جواب', yours: 'آپ کا جواب', again: 'ایک بار پھر',
     hear: 'سنیں', clear: 'صاف کریں', submit: 'جانچیں', uses: (n) => `قرآن میں ${n} بار آیا ہے`, stop: 'ابھی رکیں', saved: 'آپ کی جگہ محفوظ ہے۔',
@@ -51,6 +55,8 @@ const TEXT = {
     letter: 'यह कौन सा अक्षर है?', read: 'यह शब्द कैसे पढ़ा जाएगा?', word: 'इस शब्द का क्या मतलब है?',
     meaning: 'इस शब्द का क्या मतलब है?', recall: 'किस शब्द का यह मतलब है?', gap: 'कौन सा शब्द ग़ायब है?',
     order: 'मतलब को अरबी शब्दों के क्रम में लगाएँ', listen: 'सुनें और शब्दों पर नज़र रखें', words: 'इस आयत के शब्द', seen: 'पहले देखा है', skip: 'छोड़ें', skipVerse: 'यह आयत छोड़ें', skipped: 'छोड़ी हुई आयतें', learnIt: 'अगले सबक़ में पढ़ें',
+    common: 'मशहूर आयतें', write: 'मतलब यहाँ लिखें', checkIt: 'मेरा मतलब जाँचें', checking: 'जाँच हो रही है…', good: 'आपने आयत का मतलब समझ लिया', notYet: 'अभी मतलब पूरा सही नहीं', missing: 'यह रह गया', different: 'इसका मतलब कुछ और है', checkNote2: 'एक एआई सेवा (Groq) आपके शब्दों की तर्जुमे से तुलना करती है। इससे ग़लती हो सकती है।', checkFailed: 'अभी जाँच नहीं हो सकी। ख़ुद तर्जुमे से तुलना करें।',
+    local: 'आपकी प्रगति सिर्फ़ इसी ब्राउज़र में सेव है। ब्राउज़र का डेटा साफ़ करने से यह मिट जाएगी।', backup: 'मेरी प्रगति फ़ाइल में सेव करें', restore: 'प्रगति की फ़ाइल खोलें', replace: 'इससे इस ब्राउज़र की मौजूदा प्रगति बदल जाएगी। जारी रखें?', badFile: 'यह इस साइट की प्रगति फ़ाइल नहीं है।', unreviewed: 'शब्दों के मतलब अभी किसी उस्ताद ने नहीं जाँचे।',
     tarjuma: 'इस आयत का मतलब अपने शब्दों में बताएँ', reveal: 'तर्जुमा दिखाएँ', understood: 'मुझे मतलब आ गया', unsure: 'अभी नहीं, बाद में फिर दिखाएँ',
     dontKnow: 'मुझे नहीं पता', go: 'आगे बढ़ें', right: 'सही', wrong: 'सही नहीं', answer: 'सही जवाब', yours: 'आपका जवाब', again: 'एक बार फिर',
     hear: 'सुनें', clear: 'साफ़ करें', submit: 'जाँचें', uses: (n) => `क़ुरआन में ${n} बार आया है`, stop: 'अभी रुकें', saved: 'आपकी जगह सुरक्षित है।',
@@ -114,7 +120,7 @@ export function createTutor({ page, get, esc, arabic, settings }) {
       return paint(`<h1>${esc(s.title)}</h1><p class="lead">${esc(s.intro)}</p>
         <button class="primary" data-do="check">${esc(s.check)}</button>
         <button class="plain" data-do="beginner">${esc(s.beginner)}</button>
-        <p class="note">${esc(s.checkNote)}</p>`);
+        <p class="note">${esc(s.checkNote)}</p>${keep(s)}`);
     }
     const label = home.open_lesson ? s.resume : !home.next_verse ? s.review : home.studied_today ? s.another : s.start;
     const canStudy = home.open_lesson || home.next_verse || home.due;
@@ -131,13 +137,38 @@ export function createTutor({ page, get, esc, arabic, settings }) {
         <div><dd>${home.days}</dd><dt>${esc(s.days)}</dt></div>
       </dl>
       <h2>${esc(s.surahs)}</h2>
-      <ul class="course">${home.surahs.map((x) => `<li><a href="#/${x.id}">${esc(x.name)}</a>
-        <progress max="${x.verses}" value="${x.passed}" aria-label="${esc(x.name)}"></progress><span dir="ltr">${x.passed}/${x.verses}</span></li>`).join('')}</ul>
+      <ul class="course">${home.surahs.map((x) => `<li>${x.id ? `<a href="#/${x.id}">${esc(x.name)}</a>` : `<span>${esc(s.common)}</span>`}
+        <progress max="${x.verses}" value="${x.passed}" aria-label="${esc(x.name ?? s.common)}"></progress><span dir="ltr">${x.passed}/${x.verses}</span></li>`).join('')}</ul>
       ${home.skipped.length ? `<h2>${esc(s.skipped)}</h2><ul class="skipped">${home.skipped.map((v) => `<li><span dir="ltr">${esc(v.label)}</span> <button class="plain" data-unskip="${v.surah}/${v.verse}">${esc(s.learnIt)}</button></li>`).join('')}</ul>` : ''}
       ${home.sounds.length ? `<h2>${esc(s.sounds)}</h2><ul class="wordlist">${home.sounds.map((x) => `<li><span class="ar mid" lang="ar">${esc(onCarrier(x.letter))}</span>
         <div><b>${esc(letterName(settings.lang, x.letter))}</b><small>${esc(letterTip(settings.lang, x.letter))}</small><small>${esc(s.heardAs)}: ${esc(letterName(settings.lang, x.heard))}</small></div><span dir="ltr">${x.right}/${x.times}</span></li>`).join('')}</ul>` : ''}
       ${home.weak.length ? `<h2>${esc(s.weak)}</h2>${wordList(home.weak)}` : ''}
-      ${home.mixed_up.length ? `<h2>${esc(s.mixed)}</h2><ul class="pairs">${home.mixed_up.map((pair) => `<li>${pair.map((w) => `<div>${ar(w.parts, 'mid')}${own(w.meaning)}</div>`).join('')}</li>`).join('')}</ul>` : ''}`);
+      ${home.mixed_up.length ? `<h2>${esc(s.mixed)}</h2><ul class="pairs">${home.mixed_up.map((pair) => `<li>${pair.map((w) => `<div>${ar(w.parts, 'mid')}${own(w.meaning)}</div>`).join('')}</li>`).join('')}</ul>` : ''}
+      ${keep(s)}`);
+  }
+
+  /* Without a server the progress is in this browser, so the learner can keep a copy. */
+  const keep = (s) => (home.local ? `<div class="keep"><p class="note">${esc(s.local)} ${esc(s.unreviewed)}</p>
+    ${home.learner ? `<button class="plain" data-do="backup">${esc(s.backup)}</button>` : ''} <button class="plain" data-do="restore">${esc(s.restore)}</button></div>` : '');
+
+  async function backup() {
+    const { text } = await get('/api/tutor/backup');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    link.download = `fahm-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+
+  function restore() {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+    input.addEventListener('change', async () => {
+      const text = await input.files[0].text();
+      if (home.learner && !confirm(t().replace)) return;
+      try { await send('/api/tutor/backup', { text }); } catch { return alert(t().badFile); }
+      attempt(showHome);
+    });
+    input.click();
   }
 
   const wordList = (words, uses = false) => `<ul class="wordlist">${words.map((w) => `<li>${ar(w.parts, 'mid')}
@@ -205,7 +236,8 @@ export function createTutor({ page, get, esc, arabic, settings }) {
         <div class="chips">${step.options.map((o) => `<button data-chip="${o.position}">${own(o.meaning)}</button>`).join('')}</div>
         <button class="primary" data-do="submit" disabled>${esc(s.submit)}</button> <button class="plain" data-do="clear">${esc(s.clear)}</button>${unsure}`,
       recite: () => `${label}${verseWords(verse, false)}<div id="recite"></div><button class="plain unsure" data-answer="true">${esc(s.go)}</button>`,
-      tarjuma: () => `${label}${verseWords(verse, false)}<button class="primary" data-do="reveal">${esc(s.reveal)}</button>
+      tarjuma: () => `${label}${verseWords(verse, false)}${home?.checks_translation ? `<textarea id="own" rows="3" maxlength="1500" dir="auto" aria-label="${esc(s.write)}" placeholder="${esc(s.write)}"></textarea>
+        <p class="note">${esc(s.checkNote2)}</p><button class="primary" data-do="compare">${esc(s.checkIt)}</button> <div id="compared" role="status"></div>` : ''}<button class="primary" data-do="reveal">${esc(s.reveal)}</button>
         <div id="revealed" hidden>${own(verse.translation, 'p', 'meaning')}<p class="note">${esc(s.credit)}: ${esc(verse.credit)}</p>
         <button class="primary" data-answer="true">${esc(s.understood)}</button> <button class="plain" data-answer="false">${esc(s.unsure)}</button></div>`,
     };
@@ -244,6 +276,29 @@ export function createTutor({ page, get, esc, arabic, settings }) {
     next.scrollIntoView({ block: 'nearest' });
   }
 
+  /* Only a comparison. The learner still decides whether they had the meaning. */
+  async function compareOwn() {
+    const text = $('#own').value.trim();
+    if (!text) return $('#own').focus();
+    const s = t();
+    const shown = view;
+    const button = $('[data-do=compare]');
+    button.disabled = true;
+    $('#compared').innerHTML = `<p>${esc(s.checking)}</p>`;
+    let html;
+    try {
+      const { verse } = shown.step;
+      const found = await send('/api/tutor/translation', { surah: verse.surah, verse: verse.number, text });
+      const list = (name, words) => (words.length ? `<p>${esc(name)}</p>${wordList(words)}` : '');
+      html = `<div class="feedback ${found.understood ? 'good' : 'bad'}"><strong>${esc(found.understood ? s.good : s.notYet)}</strong>
+        ${list(s.different, found.wrong)}${list(s.missing, found.missing)}</div>`;
+    } catch { html = `<p>${esc(s.checkFailed)}</p>`; }
+    if (view !== shown || !$('#compared')) return; // the learner has moved on
+    $('#compared').innerHTML = html;
+    button.disabled = false;
+    actions.reveal();
+  }
+
   function showBuilt() {
     const meanings = Object.fromEntries(view.step.options.map((o) => [o.position, o.meaning]));
     $('.built').innerHTML = built.map((p) => `<li>${own(meanings[p])}</li>`).join('');
@@ -269,6 +324,9 @@ export function createTutor({ page, get, esc, arabic, settings }) {
     beginner: async () => { await send('/api/tutor/check', { answers: [] }); await showHome(); await openLesson(); },
     lesson: openLesson,
     next: () => showStep(),
+    compare: compareOwn,
+    backup,
+    restore,
     submit: () => answer(built),
     clear: () => { built = []; showBuilt(); },
     reveal: () => { $('[data-do=reveal]').hidden = true; $('#revealed').hidden = false; },

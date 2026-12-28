@@ -52,4 +52,4 @@ def test_meaning_key_ignores_filler():
 
 
 def test_app_is_served():
-    assert "Quran Tutor" in client.get("/").text
+    assert "Fahm" in client.get("/").text

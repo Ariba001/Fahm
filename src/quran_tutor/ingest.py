@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 
 import httpx
 
+from . import meanings
 from .db import (
     DATA_DIR,
     DB_PATH,
@@ -359,6 +360,9 @@ def build(tanzil, morphology, chapters, verses, tafsir):
                         grammar=[{k: s[k] for k in ("text", "part", "tags")} for s in segments],
                     )
                 )
+    with engine.begin() as connection:
+        connection.exec_driver_sql("PRAGMA user_version = 0")  # the corrections are not in yet
+    print(f"{meanings.apply()} word meanings corrected")
     print(f"{len(plain)} words shown without tajweed colours: {', '.join(plain[:20])}")
     print(f"Built {DB_PATH}")
 

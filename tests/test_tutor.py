@@ -2,15 +2,17 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from quran_tutor.db import DB_PATH
+from quran_tutor.db import DB_PATH, Session, Verse
 
 if not DB_PATH.exists():
     pytest.skip("data not built", allow_module_level=True)
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from quran_tutor import api, lessons
-from quran_tutor.tutor import MAX_REVIEWS, LessonMoved, Memory, Tutor
+from quran_tutor.symbols import printed
+from quran_tutor.tutor import MAX_REVIEWS, LessonMoved, Memory, Studied, Tutor
 
 LANGS = ("en", "ur", "hi")
 
@@ -62,11 +64,55 @@ def tutor(tmp_path):
 
 
 def test_every_meaning_is_in_its_own_language():
-    assert len(lessons.course()) == 55
+    assert len(lessons.course()) == 55 + len(lessons.VERSES) + 109
     for word in lessons.words().values():
         assert all(word["meanings"].get(lang) for lang in LANGS)
         for lang in ("ur", "hi"):
             assert not any(c.isascii() and c.isalpha() for c in word["meanings"][lang]), word
+
+
+def test_no_word_is_missing():
+    with Session() as db:
+        for (surah, number), words in lessons.course().items():
+            verse = db.scalar(select(Verse).where(Verse.surah_id == surah, Verse.number == number))
+            shown = " ".join("".join(text for text, *_ in w["parts"]) for w in words)
+            has_bismillah = number == 1 and surah != 1
+            text = verse.text.split(" ", 4)[4] if has_bismillah else verse.text
+            assert shown.replace(" ", "") == printed(text).replace(" ", ""), (surah, number)
+
+
+def test_each_meaning_of_a_word_is_learned_by_itself():
+    key = lambda *ref: lessons.find(ref)["key"]  # noqa: E731
+    assert key(113, 2, 3) == "ما" and key(111, 2, 1) == "ما#not"
+    assert key(1, 4, 3) == "دِين" and key(109, 6, 2) == "دِين#religion"
+    assert key(111, 1, 4) == "لَهَب" and key(111, 3, 4) == "لَهَب#flame"
+    frequency = lessons.frequency()
+    for word in lessons.words().values():
+        assert frequency[word["key"]]
+        assert lessons.places(word["key"].split("#")[0])  # progress saved under the plain key still works
+
+
+def test_meanings_of_one_word_are_never_options_together():
+    for ref in ((113, 2, 3), (111, 2, 1), (109, 6, 2)):
+        for _ in range(20):
+            lemmas = [lessons.find(r)["key"].split("#")[0] for r in lessons.choices(ref)]
+            assert len(set(lemmas)) == 4
+
+
+def test_a_meaning_not_asked_before_comes_up_in_review(tutor):
+    """Progress from before the meanings were kept apart."""
+    with tutor.session.begin() as db:
+        db.add(Studied(surah=111, verse=2, day="2026-12-28", passed=True))
+    assert tutor.unasked() == ["ما#not"] and tutor.progress("en")["due"] == 1
+    first = tutor.start("en")["step"]
+    assert first["kind"] == "meaning" and first["from"].endswith("111:2")
+    study(tutor)
+    assert tutor.unasked() == []
+
+
+def test_long_verses_are_not_put_in_order():
+    steps = lessons.verse_steps((2, 255), set(), lambda key: ())
+    assert "order" not in [s["kind"] for s in steps]
 
 
 def test_options_are_fair():
@@ -158,7 +204,7 @@ def test_the_whole_course_can_be_finished(tutor):
         longest = max(longest, len(kinds))
         lessons_taken += 1
         tutor.sleep()
-        assert lessons_taken < 60
+        assert lessons_taken < 260
     progress = tutor.progress("hi")
     assert progress["words"]["known"] == progress["words"]["course"]
     assert progress["coverage"] > 30
@@ -256,7 +302,9 @@ def test_skipping_questions_gives_no_score_and_the_verse_stays(tutor):
     assert progress["words"]["seen"] == 0 and progress["next_verse"] == "Al-Fatihah 1:1"
 
 
-def test_a_skipped_verse_comes_last_or_when_asked_for(tutor):
+def test_a_skipped_verse_comes_last_or_when_asked_for(tutor, monkeypatch):
+    short = dict(list(lessons.course().items())[:20])  # enough to see the order, and much faster
+    monkeypatch.setattr(lessons, "course", lambda: short)
     done = skip_all(tutor, "verse")
     assert done["skipped"][0] == "Al-Fatihah 1:1" and not done["repeat"]
     progress = tutor.progress("en")

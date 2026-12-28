@@ -1,6 +1,7 @@
-# Quran Tutor
+# Fahm
 
 Learn to read, pronounce and understand the Quran, word by word.
+*Fahm* (فهم) means understanding. The Python package keeps its first name, `quran_tutor`.
 
 ## What works now
 
@@ -95,8 +96,11 @@ plan ─> learner (waits for an answer) ─> grade ─┬─> finish
              ^────── next step, or again ───────┘
 ```
 
-- **Course:** Al-Fatihah and the last ten surahs, 55 verses. Their words make up about a
-  third of the Quran's text.
+- **Course:** 261 verses: Al-Fatihah and the last ten surahs, then 97 well-known verses chosen
+  for their common words (Ayat al-Kursi among them), then surahs 104 back to 93. The words
+  taught make up about three quarters of the Quran's text, counting every form of a word.
+- **Meanings:** a word with clearly different meanings is learned once for each, such as ما
+  "what" and "not". The list is `SENSES` in `lessons.py`.
 - **A lesson:** words due for review, then one to three verses. For each verse: listen, learn
   the new words, answer questions, put the meaning in order, then compare the translation.
 - **Memory:** [FSRS](https://github.com/open-spaced-repetition/py-fsrs) chooses the day each
@@ -107,10 +111,50 @@ plan ─> learner (waits for an answer) ─> grade ─┬─> finish
   a low score is taught again.
 - **LangGraph** pauses at every step with `interrupt` and saves the lesson, so it can go on
   after a restart, even in another language.
-- **No AI is used.** Code asks the questions and keeps the scores.
+- **Your own translation:** with a Groq key, a learner can write what a verse means and see which
+  words they left out or changed. The text is sent to Groq. The model returns only word numbers,
+  and code shows those words from the database. It never changes a score.
+- **No other AI is used.** Code asks the questions and keeps the scores.
 
 Progress for one learner is kept in `data/progress.db` and `data/lessons.db`. Delete both to
 start again.
+
+## Word meanings
+
+The source's Hindi had English in 6,907 words and its Urdu had 280 gaps. `meanings.tsv` holds
+the corrections, and every page uses them. Each line has a note: `translated` (filled in from
+the other language), `corrected` (the source was wrong), or `check` (a teacher should read it).
+The app loads the file again whenever it changes. No scholar has reviewed it yet.
+
+```
+uv run python -m quran_tutor.meanings    # lists the meanings to check
+```
+
+## The version for GitHub Pages
+
+`docs/` is the app without a server: reading, word pages, prophets and the tutor. Progress is
+kept in each visitor's browser and can be saved to a file. The chat, "Explain this word", the
+translation check and the recitation listener need the full app.
+
+```
+uv run python -m quran_tutor.export_site    # rebuild docs/ after any change to the app
+```
+
+Quran.com does not allow its texts in a public repository. So `docs/` holds only the Tanzil
+text, grammar, references and our corrections, and the browser loads translations, word
+meanings and tajweed colours when they are shown. It asks `CONTENT_API` in `export_site.py`.
+
+`backend/` is that address: a small Cloudflare Worker that asks Quran Foundation with our
+account. It answers only our site, sends only the fields the site shows, and keeps answers for
+five days (their limit is one week). To put it online:
+
+```
+cd backend
+npx wrangler login
+npx wrangler deploy                          # prints the address, for CONTENT_API
+npx wrangler secret put QF_CLIENT_ID         # asks for the value, which is not saved here
+npx wrangler secret put QF_CLIENT_SECRET
+```
 
 ## Listening to recitation
 
@@ -170,12 +214,16 @@ This page shows only exact texts, so nothing depends on a model.
 | `ingest_hadith.py` | Loads Bukhari and Muslim with their standard numbers |
 | `search.py` | Quran and hadith search indexes |
 | `chat_agent.py` | The LangGraph chat workflow |
+| `meanings.py`, `meanings.tsv` | Corrections to the word meanings |
+| `translation_check.py` | Compares a learner's own translation with the verse |
 | `lessons.py` | The course, its questions and the level check |
 | `recitation.py` | Compares a recording with the sounds of a verse |
 | `tutor.py` | The learner's memory, the lesson graph and progress |
 | `prophets.py`, `prophets.toml` | The prophets' stories and where they are told |
 | `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
+| `export_site.py`, `site/` | Builds the version for GitHub Pages |
+| `backend/worker.js` | Gives the GitHub Pages version its verses |
 | `api.py` | FastAPI endpoints and the web app |
 | `web/` | Interface in plain HTML, CSS and JavaScript |
 
@@ -185,8 +233,8 @@ contains a sign the app cannot explain.
 
 ## Next
 
-An AI teacher that checks a learner's own translation, then the length of sounds and nasal
-sounds in recitation.
+A teacher's review of the word meanings, surahs 78 to 92 in the course, then the length of
+sounds and nasal sounds in recitation.
 
 ## Sources
 
