@@ -48,7 +48,8 @@ TAFSIR = (169, "Ibn Kathir (Abridged)")
 KEEP = {"explanations", "hadiths"}  # not rebuilt here
 PAGE_SIZE = 50
 VERSE_AUDIO = "https://verses.quran.com/"
-WORD_AUDIO = "https://audio.qurancdn.com/"
+# Numbered by word. The addresses in the API also count pause signs, so they play a later word.
+WORD_AUDIO = "https://audio.qurancdn.com/wbw/{:03}_{:03}_{:03}.mp3"
 
 
 async def fetch(client, limit, name, url, params=None):
@@ -352,7 +353,7 @@ def build(tanzil, morphology, chapters, verses, tafsir):
                         text=text,
                         tajweed=tajweed,
                         transliteration=w["transliteration"]["text"],
-                        audio_url=WORD_AUDIO + w["audio_url"] if w["audio_url"] else None,
+                        audio_url=WORD_AUDIO.format(surah, number, w["position"]),
                         root=stem and stem["root"],
                         lemma=stem and stem["lemma"],
                         grammar=[{k: s[k] for k in ("text", "part", "tags")} for s in segments],

@@ -54,3 +54,13 @@ def test_coloured_words_keep_every_tanzil_sign():
         for text, tajweed in db.execute(select(Word.text, Word.tajweed)):
             shown = "".join(part for part, _ in tajweed)
             assert shown.replace(" ", "") == printed(text).replace(" ", "")
+
+
+def test_word_audio_is_numbered_by_word():
+    """The source's own addresses also count pause signs, and play a later word."""
+    with Session() as db:
+        rows = db.execute(
+            select(Verse.surah_id, Verse.number, Word.position, Word.audio_url).join(Word, Word.verse_id == Verse.id)
+        )
+        for surah, number, position, url in rows:
+            assert url.endswith(f"/{surah:03}_{number:03}_{position:03}.mp3")
