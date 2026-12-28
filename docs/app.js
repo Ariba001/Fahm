@@ -42,54 +42,84 @@ function applySettings() {
   }
 }
 
-/* ---------- Home page: a mushaf that opens, then the surahs ---------- */
-
-let bookOpened = false; // the cover opens once, on the first visit to the page
+/* ---------- Home page: a closed mushaf that opens onto the surahs ---------- */
 
 const pageHtml = (surah, verses, bismillah) => `
   <span class="sheet"><span class="cartouche ar" lang="ar">${esc(surah.arabic)}</span>
     <span class="lines ar" lang="ar">${bismillah ? `<span class="first">${esc(bismillah)}</span>` : ''}
       ${verses.map((text, i) => `${esc(text)} <span class="no">﴿${arabicNumber(i + 1)}﴾</span>`).join(' ')}</span></span>`;
 
+// Line drawings for the doorways, 48 by 48.
+const SECTIONS = [
+  ['surahs', 'Surahs', 'Read word by word', '<path d="M24 15c-5-4-11-5-18-4v22c7-1 13 0 18 4 5-4 11-5 18-4V11c-7-1-13 0-18 4zv22M11 18c3 0 6 .6 8 2M11 25c3 0 6 .6 8 2M37 18c-3 0-6 .6-8 2M37 25c-3 0-6 .6-8 2"/>'],
+  ['learn', 'Learn', 'Short daily lessons', '<path d="M24 3v5M18 13c0-3 2.5-5 6-5s6 2 6 5M15 13h18l3 8-4 17H16l-4-17zM12 21h24M18 43h12M20 38l-2 5M28 38l2 5"/><path d="M24 34c-3 0-4-2-4-4 0-3 4-4 4-7 0 3 4 4 4 7 0 2-1 4-4 4z"/>'],
+  ['prophets', 'Prophets', 'Their stories', '<path d="M24 4l2.5 7.5L34 14l-7.5 2.5L24 24l-2.5-7.5L14 14l7.5-2.5zM3 40c7-1 10-10 17-10s9 6 14 6 7-3 11-3M11 43c8 0 12-3 18-3s9 2 14 2M9 8v4M7 10h4M39 22v4M37 24h4"/>'],
+  ['adhkar', 'Adhkar', 'Daily duas', '<circle cx="24.0" cy="7.0" r="2.3"/><circle cx="30.0" cy="8.6" r="2.3"/><circle cx="34.4" cy="13.0" r="2.3"/><circle cx="36.0" cy="19.0" r="2.3"/><circle cx="34.4" cy="25.0" r="2.3"/><circle cx="30.0" cy="29.4" r="2.3"/><circle cx="24.0" cy="31.0" r="2.3"/><circle cx="18.0" cy="29.4" r="2.3"/><circle cx="13.6" cy="25.0" r="2.3"/><circle cx="12.0" cy="19.0" r="2.3"/><circle cx="13.6" cy="13.0" r="2.3"/><circle cx="18.0" cy="8.6" r="2.3"/><path d="M24 33.5v4M21 37.5h6l1.5 8h-9zM24 40v5"/>'],
+  ['ask', 'Ask', 'Answers with sources', '<path d="M40 5C27 7 17 17 14 31l3 3C31 31 40 19 40 5zM14 31L7 41M17 34c5-9 10-15 16-21M6 44h27"/>'],
+];
+const SHAMSA = `<svg viewBox="-50 -50 100 100" fill="none" stroke="currentColor">
+  ${[0, 22.5, 45, 67.5].map((turn) => `<rect x="-31" y="-31" width="62" height="62" transform="rotate(${turn})" stroke-width="1.1"/>`).join('')}
+  <circle r="29" fill="var(--cover)" stroke-width="1.5"/>
+  ${[0, 45].map((turn) => `<rect x="-18" y="-18" width="36" height="36" transform="rotate(${turn})" stroke-width="1.5"/>`).join('')}
+  <circle r="11" stroke-width="1.1"/><path d="M0-9 2-2 9 0 2 2 0 9-2 2-9 0-2-2z" fill="currentColor" stroke="none"/></svg>`;
+const ARCH = 'M5 137V62C5 38 34 28 50 4 66 28 95 38 95 62V137Z';
+
 async function showHome() {
   document.title = 'Fahm: understand the Quran, word by word';
   const page = $('#home');
-  const last = surahs.find((s) => s.id === settings.last);
+  $('.book')?.classList.remove('open');
+  if (page.innerHTML) return;
+  page.innerHTML = `
+    <a class="book" href="#/surahs" aria-label="Open the surahs">
+      <span class="leaf left"></span>
+      <span class="turning">
+        <span class="cover">${SHAMSA}</span>
+        <span class="leaf right"></span>
+      </span>
+    </a>
+    <h1>Fahm <span class="ar" lang="ar">فهم</span></h1>
+    <p class="motto">Understand the Quran, word by word</p>
+    <ul class="doors">${SECTIONS.map(([id, name, about, drawing]) => `
+      <li class="to-${id}"><a href="#/${id}">
+        <svg class="arch" viewBox="0 0 100 140" aria-hidden="true">
+          <path class="wall" d="${ARCH}"/><path class="line" d="${ARCH}" transform="translate(8 11.5) scale(.84)"/>
+          <g class="drawing" transform="translate(22 58) scale(1.16)">${drawing}</g></svg>
+        <b>${name}</b><small>${about}</small></a></li>`).join('')}</ul>`;
+  const pages = await get('/api/opening').catch(() => null); // seen while the book opens
+  if (!pages) return;
+  $('.book .left').innerHTML = pageHtml(surahs[1], pages[2], pages[1][0]);
+  $('.book .right').innerHTML = pageHtml(surahs[0], pages[1]);
+}
+
+$('#home').addEventListener('click', (event) => {
+  const book = event.target.closest('.book');
+  if (!book || event.ctrlKey || event.metaKey || event.shiftKey || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  event.preventDefault();
+  if (book.classList.contains('open')) return;
+  book.classList.add('open');
+  setTimeout(() => { if (book.classList.contains('open') && !$('#home').hidden) location.hash = '#/surahs'; }, 1700);
+});
+
+/* ---------- Surahs page ---------- */
+
+function showIndex() {
+  document.title = 'Surahs · Fahm';
+  const page = $('#index');
   if (!page.innerHTML) {
-    const pages = await get('/api/opening').catch(() => null);
-    if (page.innerHTML) return showHome(); // opened twice while loading
     page.innerHTML = `
-      ${pages ? `<div class="book${bookOpened ? ' open' : ''}">
-        <a class="leaf left" href="#/2" aria-label="Read Al-Baqarah">${pageHtml(surahs[1], pages[2], pages[1][0])}</a>
-        <div class="turning">
-          <span class="cover" aria-hidden="true"><span class="ar" lang="ar">فهم</span></span>
-          <a class="leaf right" href="#/1" aria-label="Read Al-Fatihah">${pageHtml(surahs[0], pages[1])}</a>
+      <header><h1>Surahs</h1>
+        <div class="segmented" id="place" role="group" aria-label="Where it was revealed">
+          <button data-place="" aria-pressed="true">All</button>
+          <button data-place="makkah" aria-pressed="false">Makkah</button>
+          <button data-place="madinah" aria-pressed="false">Madinah</button>
         </div>
-      </div>` : ''}
-      <div class="welcome">
-        <h1>Understand the Quran, word by word</h1>
-        <p>Tap any word to see its meaning, sound and grammar, in English, Urdu or Hindi.</p>
-        <p class="ways"><a class="primary" id="begin"></a><a class="plain" href="#/learn">Learn with the tutor</a></p>
-      </div>
-      <section class="index" aria-labelledby="index-title">
-        <header><h2 id="index-title">Surahs</h2>
-          <div class="segmented" id="place" role="group" aria-label="Where it was revealed">
-            <button data-place="" aria-pressed="true">All</button>
-            <button data-place="makkah" aria-pressed="false">Makkah</button>
-            <button data-place="madinah" aria-pressed="false">Madinah</button>
-          </div>
-          <input id="find" type="search" placeholder="Surah name or 2:255" aria-label="Find a surah or verse"></header>
-        <ol id="all-surahs"></ol>
-      </section>`;
+        <input id="find" type="search" placeholder="Surah name or 2:255" aria-label="Find a surah or verse"></header>
+      <p id="continue"></p>
+      <ol id="all-surahs"></ol>`;
     renderIndex();
   }
-  $('#begin').href = `#/${last?.id ?? 1}`;
-  $('#begin').textContent = last ? `Continue ${last.name}` : 'Start with Al-Fatihah';
-  if (!bookOpened) {
-    bookOpened = true;
-    await Promise.race([document.fonts.ready, new Promise((resolve) => { setTimeout(resolve, 1500); })]);
-    setTimeout(() => $('.book')?.classList.add('open'), 500);
-  }
+  const last = surahs.find((s) => s.id === settings.last);
+  $('#continue').innerHTML = last ? `<a class="primary" href="#/${last.id}">Continue ${esc(last.name)}</a>` : '';
 }
 
 function renderIndex() {
@@ -103,14 +133,14 @@ function renderIndex() {
     </a></li>`).join('') || '<li class="empty">No surah matches. Try a name, a number, or 2:255.</li>';
 }
 
-$('#home').addEventListener('input', renderIndex);
-$('#home').addEventListener('click', (event) => {
+$('#index').addEventListener('input', renderIndex);
+$('#index').addEventListener('click', (event) => {
   const chosen = event.target.closest('[data-place]');
   if (!chosen) return;
   for (const button of $('#place').children) button.setAttribute('aria-pressed', button === chosen);
   renderIndex();
 });
-$('#home').addEventListener('keydown', (event) => {
+$('#index').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target.id === 'find') $('#all-surahs a')?.click();
 });
 
@@ -201,12 +231,15 @@ async function route() {
   const isLearn = location.hash === '#/learn';
   const isAdhkar = location.hash === '#/adhkar';
   const isHome = ['', '#/'].includes(location.hash);
+  const isIndex = location.hash === '#/surahs';
   document.body.classList.toggle('asking', isAsk);
   document.body.classList.toggle('prophets', isProphets);
   document.body.classList.toggle('learning', isLearn);
   document.body.classList.toggle('adhkar', isAdhkar);
   document.body.classList.toggle('home', isHome);
   $('#home').hidden = !isHome;
+  document.body.classList.toggle('choosing', isIndex);
+  $('#index').hidden = !isIndex;
   $('#adhkar').hidden = !isAdhkar;
   $('#go-adhkar').toggleAttribute('aria-current', isAdhkar);
   $('#learn').hidden = !isLearn;
@@ -220,9 +253,13 @@ async function route() {
   $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isHome);
   if (isHome) {
     stop();
-    if (settings.last) $('#go-read').href = `#/${settings.last}`;
     scrollTo(0, 0);
     return showHome();
+  }
+  if (isIndex) {
+    stop();
+    scrollTo(0, 0);
+    return showIndex();
   }
   if (isLearn) {
     stop();
@@ -267,10 +304,8 @@ async function route() {
     scrollTo(0, 0);
   }
   document.title = `${surah.name} · Fahm`;
-  $('#go-read').href = `#/${surah.id}`;
-  settings.last = surah.id; // for Continue on the home page
+  settings.last = surah.id; // for Continue on the Surahs page
   localStorage.setItem('settings', JSON.stringify(settings));
-  $('#surahs').classList.remove('open');
   if (verse) {
     const target = $(`#v${+verse}`);
     target?.scrollIntoView();
@@ -789,7 +824,6 @@ $('#search').addEventListener('input', renderSurahs);
 $('#search').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') $('#surah-list a')?.click();
 });
-$('#open-surahs').addEventListener('click', () => $('#surahs').classList.toggle('open'));
 $('#open-signs').addEventListener('click', showSigns);
 $('#signs').addEventListener('click', (event) => { if (event.target.id === 'signs') event.target.close(); });
 $('#ask-form').addEventListener('submit', (event) => {
