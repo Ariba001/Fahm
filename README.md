@@ -12,6 +12,10 @@ Learn to read, pronounce and understand the Quran, word by word.
 - **Explain this word:** a team of AI agents studies the word and explains its meanings
 - **Ask:** a chatbot that answers from the Quran, Sahih al-Bukhari and Sahih Muslim,
   always with its sources, in English, Urdu, Hindi or Arabic
+- **Learn:** a tutor that teaches the Quran with its meaning, remembers which words you know
+  and brings each one back before you forget it, in English, Urdu or Hindi
+- **Recite:** listens to your recitation and shows which letters, vowels or words were different,
+  with a tip for making the right sound
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
   passages that tell it, with the hadiths that speak of him. No AI is involved
 - Recitation by Mishary Alafasy with each word highlighted as it is read
@@ -84,6 +88,64 @@ The topic lists are small and hand-picked, so treat these as a way to compare me
 The tests run the agents against a local stand-in for the Groq API (`tests/fake_groq.py`),
 so they need no key.
 
+## The tutor
+
+```
+plan ─> learner (waits for an answer) ─> grade ─┬─> finish
+             ^────── next step, or again ───────┘
+```
+
+- **Course:** Al-Fatihah and the last ten surahs, 55 verses. Their words make up about a
+  third of the Quran's text.
+- **A lesson:** words due for review, then one to three verses. For each verse: listen, learn
+  the new words, answer questions, put the meaning in order, then compare the translation.
+- **Memory:** [FSRS](https://github.com/open-spaced-repetition/py-fsrs) chooses the day each
+  word comes back. Words a learner mixes up are offered together as options.
+- **Skipping:** a question or a whole verse can be skipped without a score. Skipped verses are
+  listed on the progress page and come back after all the others.
+- **Pace:** a level check sets it, then each lesson's score moves it up or down. A verse with
+  a low score is taught again.
+- **LangGraph** pauses at every step with `interrupt` and saves the lesson, so it can go on
+  after a restart, even in another language.
+- **No AI is used.** Code asks the questions and keeps the scores.
+
+Progress for one learner is kept in `data/progress.db` and `data/lessons.db`. Delete both to
+start again.
+
+## Listening to recitation
+
+Speech-to-text guesses the word that was meant, so it hides pronunciation mistakes. This uses
+[Quran Muaalem](https://huggingface.co/obadx/muaalem-model-v3_2), a model that writes down
+single sounds, and `quran-transcript`, which turns a verse into the sounds it needs under the
+rules of tajweed. For each sound we compare how likely the right one is with the sounds people
+confuse it with (ح and ه, ص and س, a and i), and speak up only when the evidence is strong.
+
+```
+uv sync --extra recitation
+uv run python -m quran_tutor.recitation    # downloads the model, 2.4 GB
+```
+
+It works on a graphics card (1.6 GB of memory) or on the processor alone. Recordings stay on
+the computer and are not saved. Without the model, the rest of the app works as before.
+
+| Check | Result |
+|---|---|
+| Mistakes planted in four expert reciters' audio (7,552) | 97% caught and named |
+| False complaints on their 218 complete recordings | none |
+| Real swapped sounds in [QuranMB](https://huggingface.co/datasets/IqraEval/QuranMB.v2) (1,011) | 62% caught |
+| False complaints there | about two in every five recordings |
+
+So it helps with practice and misses some mistakes. **It does not check** how long a sound is
+held, nasal sounds, a single skipped letter, or fine tajweed. It does not replace a teacher:
+
+> This Quranic Teacher is an artificial-intelligence model that may make mistakes. It is
+> intended for assistance only and must not be relied upon. It is not a replacement for a
+> proficient, authorized teacher, because the Quran is only received through oral transmission
+> (mushafahah).
+
+The model's [license](https://huggingface.co/obadx/muaalem-model-v3_2/blob/main/LICENSE) asks
+for this notice, forbids advertisements, and requires free access for those who cannot pay.
+
 ## Prophets' stories
 
 This page shows only exact texts, so nothing depends on a model.
@@ -108,6 +170,9 @@ This page shows only exact texts, so nothing depends on a model.
 | `ingest_hadith.py` | Loads Bukhari and Muslim with their standard numbers |
 | `search.py` | Quran and hadith search indexes |
 | `chat_agent.py` | The LangGraph chat workflow |
+| `lessons.py` | The course, its questions and the level check |
+| `recitation.py` | Compares a recording with the sounds of a verse |
+| `tutor.py` | The learner's memory, the lesson graph and progress |
 | `prophets.py`, `prophets.toml` | The prophets' stories and where they are told |
 | `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
@@ -120,7 +185,8 @@ contains a sign the app cannot explain.
 
 ## Next
 
-Recitation practice, then lessons and quizzes based on progress.
+An AI teacher that checks a learner's own translation, then the length of sounds and nasal
+sounds in recitation.
 
 ## Sources
 

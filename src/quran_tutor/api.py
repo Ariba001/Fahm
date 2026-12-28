@@ -7,18 +7,21 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query
+import numpy as np
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from . import prophets
+from . import lessons, prophets, recitation
 from .chat_agent import ask, full_source
-from .db import DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
+from .db import DATA_DIR, DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
 from .llm import MissingKey
 from .symbols import explain_rules, guide, read_word, with_families
+from .tutor import LessonMoved, Tutor
 from .word_agent import explain
 from .words import grouped_usages
 
@@ -28,6 +31,7 @@ HADITHS_PER_PAGE = 10
 LONGEST_PASSAGE = 60
 
 app = FastAPI(title="Quran Tutor")
+TUTOR = Tutor(DATA_DIR, recitation.available)
 
 if not DB_PATH.exists():
     raise RuntimeError("Quran database not found. Build it with: uv run quran-tutor-load")
@@ -184,6 +188,100 @@ def stream(events, name):
             yield json.dumps({"error": message}) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+
+class CheckAnswer(BaseModel):
+    kind: Literal["letter", "read", "word"]
+    id: str = Field(max_length=40)
+    chosen: str | None = Field(max_length=40)
+
+
+class CheckAnswers(BaseModel):
+    answers: list[CheckAnswer] = Field(max_length=sum(lessons.CHECK.values()))
+
+
+class StepAnswer(BaseModel):
+    lesson: str = Field(max_length=40)
+    number: int
+    answer: bool | int | list[int] | None = None
+    skip: Literal["step", "verse"] | None = None
+
+
+@app.get("/api/tutor")
+def tutor(lang: Language = "en"):
+    return TUTOR.progress(lang)
+
+
+@app.get("/api/tutor/check")
+def level_check(lang: Language = "en"):
+    return lessons.level_check(lang)
+
+
+@app.post("/api/tutor/check")
+def save_level(body: CheckAnswers, lang: Language = "en"):
+    TUTOR.place([a.model_dump() for a in body.answers])
+    return TUTOR.progress(lang)
+
+
+@app.post("/api/tutor/lesson")
+def lesson(lang: Language = "en"):
+    """Start a lesson, or go on with the unfinished one."""
+    return TUTOR.start(lang)
+
+
+@app.post("/api/tutor/answer")
+def answer_step(body: StepAnswer, lang: Language = "en"):
+    try:
+        return TUTOR.answer(body.lesson, body.number, body.answer, lang, body.skip)
+    except LessonMoved:
+        raise HTTPException(409, "This step was already answered") from None
+
+
+@app.post("/api/tutor/unskip/{surah_id}/{number}")
+def unskip(surah_id: int, number: int, lang: Language = "en"):
+    """Study a skipped verse next."""
+    TUTOR.unskip(surah_id, number)
+    return TUTOR.progress(lang)
+
+
+@app.get("/api/recite")
+def can_listen():
+    return {"available": recitation.available()}
+
+
+@app.post("/api/recite/warm", status_code=204)
+def warm():
+    """Load the speech model while the learner is still reciting."""
+    if recitation.available():
+        recitation.ear.ready()
+
+
+@app.post("/api/recite/{surah_id}/{number}")
+async def recite(surah_id: int, number: int, request: Request, word: int | None = None):
+    """The body is the recording: 16 kHz, one channel, 16-bit samples. It is not saved."""
+    with Session() as db:
+        words = db.scalar(
+            select(func.count(Word.id)).join(Verse).where(Verse.surah_id == surah_id, Verse.number == number)
+        )
+    if not words or (word is not None and not 1 <= word <= words):
+        raise HTTPException(404, "No such verse or word")
+    if not recitation.available():
+        raise HTTPException(503, "The speech model is not installed")
+    sound = bytearray()
+    async for chunk in request.stream():
+        sound += chunk
+        if len(sound) > recitation.MAX_SECONDS * recitation.RATE * 2:
+            raise HTTPException(413, "The recording is too long")
+    if len(sound) < recitation.RATE // 2 or len(sound) % 2:
+        raise HTTPException(422, "The recording is too short")
+    wave = np.frombuffer(bytes(sound), dtype="<i2").astype("float32") / 32768
+    try:
+        tried, problems = await run_in_threadpool(recitation.check, surah_id, number, wave, word, words)
+    except LookupError:
+        raise HTTPException(404, "This verse cannot be checked") from None
+    if problems is not None:
+        await run_in_threadpool(TUTOR.recited, tried, problems)
+    return {"problems": problems}
 
 
 @app.get("/api/prophets")

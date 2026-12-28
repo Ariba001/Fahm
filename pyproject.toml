@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.135.3",
     "fastembed>=0.10.0",
+    "fsrs>=6.3.4",
     "httpx>=0.28",
     "langchain>=1.7.1",
     "langchain-groq>=1.2.1",
@@ -24,10 +25,20 @@ dependencies = [
 [project.scripts]
 quran-tutor-load = "quran_tutor.ingest:main"
 
+[project.optional-dependencies]
+recitation = [
+    "numpy>=2.4.6",
+    "quran-transcript>=0.13.0",
+    "torch>=2.16.0",
+    "transformers>=5.27.1",
+]
+
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
     "pytest>=8",
+    "soundfile>=0.14.0",
+    "soxr>=1.2.0",
 ]
 
 [build-system]

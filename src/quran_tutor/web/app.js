@@ -1,3 +1,6 @@
+import { aboutHtml, aboutTitle, mountReciter } from './recite.js';
+import { createTutor } from './tutor.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => escapes[c]);
@@ -6,6 +9,8 @@ const settings = { mode: 'words', colours: true, lang: 'en', ...load() };
 const audio = new Audio();
 let surahs = [];
 let current = { id: null, lang: null, verses: [] };
+let canListen = false; // is the speech model installed?
+let reciting = null; // { number, close }
 let playing = null; // { verse, keepGoing }
 
 function load() {
@@ -73,7 +78,8 @@ function renderSurah(surah, data) {
     ${data.verses.map((v) => `
       <article class="verse" id="v${v.number}">
         <div class="verse-head"><b>${surah.id}:${v.number}</b>
-          <button class="plain" data-play="${v.number}">Listen</button></div>
+          <button class="plain" data-play="${v.number}">Listen</button>
+          ${canListen ? `<button class="plain" data-open-recite="${v.number}">Recite</button>` : ''}</div>
         <div class="words">${words(v)}<span class="end" lang="ar">﴿${arabicNumber(v.number)}﴾</span></div>
         <p class="meaning" lang="${lang}">${esc(v.translation)}</p>
       </article>`).join('')}
@@ -82,16 +88,47 @@ function renderSurah(surah, data) {
       Grammar: <a href="https://corpus.quran.com">Quranic Arabic Corpus</a>.</p>`;
 }
 
+function closeRecite() {
+  reciting?.close();
+  reciting = null;
+}
+
+function openRecite(number) {
+  const same = reciting?.number === number;
+  closeRecite();
+  if (same) return;
+  stop();
+  const verse = current.verses.find((v) => v.number === number);
+  const box = document.createElement('div');
+  $(`#v${number}`).append(box);
+  const unmount = mountReciter(box, {
+    surah: current.id, verse: number, words: verse.words, lang: settings.lang, esc, arabic,
+    findAudio: async (position) => (await get(`/api/words/${verse.words.find((w) => w.position === position).id}`)).audio,
+  });
+  reciting = { number, close: () => { unmount(); box.remove(); } };
+}
+
 async function route() {
   const isAsk = location.hash === '#/ask';
   const isProphets = location.hash.startsWith('#/prophets');
+  const isLearn = location.hash === '#/learn';
   document.body.classList.toggle('asking', isAsk);
   document.body.classList.toggle('prophets', isProphets);
+  document.body.classList.toggle('learning', isLearn);
+  $('#learn').hidden = !isLearn;
+  $('#go-learn').toggleAttribute('aria-current', isLearn);
+  tutor.close();
+  closeRecite();
   $('#ask').hidden = !isAsk;
   $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
   $('#go-prophets').toggleAttribute('aria-current', isProphets);
-  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn);
+  if (isLearn) {
+    stop();
+    document.title = 'Learn · Quran Tutor';
+    return tutor.open();
+  }
   if (isProphets) {
     stop();
     return showProphets(location.hash.split('/')[2]);
@@ -451,11 +488,16 @@ $('#prophets').addEventListener('toggle', (event) => {
   if (event.target.matches('.event') && event.target.open) openEvent(event.target);
 }, true);
 
+/* ---------- Learn page ---------- */
+
+const tutor = createTutor({ page: $('#learn'), get, esc, arabic, settings });
+
 /* ---------- Signs guide ---------- */
 
 async function showSigns() {
   const dialog = $('#signs');
-  if (!dialog.innerHTML) {
+  if (!dialog.innerHTML || dialog.dataset.lang !== settings.lang) {
+    dialog.dataset.lang = settings.lang;
     const s = await get('/api/signs');
     const families = { stretch: 'Stretch', nasal: 'Hum', bounce: 'Bounce', silent: 'Silent or merged' };
     dialog.innerHTML = `
@@ -466,7 +508,8 @@ async function showSigns() {
         <p class="key ${family}"><strong>${label}</strong></p>
         ${rows(s.tajweed.filter((t) => t.family === family), () => `<span class="key ${family}">●</span>`, named)}`).join('')}</section>
       <section><h3>Other marks</h3>${rows([...s.marks, ...s.places], (m) => (/\p{M}/u.test(m.char) ? onCarrier(m) : esc(m.char)), named)}</section>
-      <section><h3>Letters</h3>${rows(s.letters, (l) => esc(l.char), named)}</section>`;
+      <section><h3>Letters</h3>${rows(s.letters, (l) => esc(l.char), named)}</section>
+      ${canListen ? `<section class="about"><h3 lang="${settings.lang}">${esc(aboutTitle(settings.lang))}</h3>${aboutHtml(settings.lang)}</section>` : ''}`;
   }
   dialog.showModal();
 }
@@ -540,6 +583,7 @@ document.addEventListener('click', (event) => {
   else if ('more' in el.dataset) { el.previousElementSibling.classList.remove('long'); el.remove(); }
   else if ('hadiths' in el.dataset) moreHadiths(el);
   else if ('close' in el.dataset) closePanel();
+  else if (el.dataset.openRecite) openRecite(+el.dataset.openRecite);
   else if ('closeSigns' in el.dataset) $('#signs').close();
 });
 $('#mode').addEventListener('click', (event) => {
@@ -550,6 +594,7 @@ $('#lang').addEventListener('change', async (event) => {
   settings.lang = event.target.value;
   applySettings();
   stop();
+  if (document.body.classList.contains('learning')) return tutor.changeLanguage();
   if (document.body.classList.contains('prophets')) {
     const box = $('#hadiths');
     document.querySelectorAll('.event[open]').forEach(openEvent);
@@ -587,7 +632,7 @@ applySettings();
 emptyPanel();
 newChat();
 try {
-  surahs = await get('/api/surahs');
+  [surahs, { available: canListen }] = await Promise.all([get('/api/surahs'), get('/api/recite')]);
   renderSurahs();
   await route();
 } catch {
