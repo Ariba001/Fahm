@@ -14,7 +14,20 @@ from html.parser import HTMLParser
 
 import httpx
 
-from .db import DATA_DIR, DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
+from .db import (
+    DATA_DIR,
+    DB_PATH,
+    Base,
+    Explanation,
+    Session,
+    Surah,
+    Tafsir,
+    Translation,
+    Verse,
+    Word,
+    WordMeaning,
+    engine,
+)
 from .symbols import TAJWEED, printed, read_word
 
 RAW = DATA_DIR / "raw"
@@ -32,6 +45,7 @@ TRANSLATIONS = {  # language: (quran.com resource id, name)
     "ur": (234, "Fatah Muhammad Jalandhari"),
     "hi": (122, "Maulana Azizul Haque al-Umari"),
 }
+TAFSIR = (169, "Ibn Kathir (Abridged)")
 PAGE_SIZE = 50
 VERSE_AUDIO = "https://verses.quran.com/"
 WORD_AUDIO = "https://audio.qurancdn.com/"
@@ -83,13 +97,29 @@ async def download():
                     name = f"{lang}_{chapter['id']:03}_{page}.json"
                     url = f"{API}/verses/by_chapter/{chapter['id']}"
                     jobs.append((lang, fetch(client, limit, name, url, params)))
-        print(f"Fetching {len(jobs)} pages (cached pages are skipped)...")
+        tafsir_jobs = [
+            fetch(
+                client,
+                limit,
+                f"tafsir_{chapter['id']:03}_{page}.json",
+                f"{API}/tafsirs/{TAFSIR[0]}/by_chapter/{chapter['id']}",
+                {"per_page": PAGE_SIZE, "page": page},
+            )
+            for chapter in chapters
+            for page in range(1, (chapter["verses_count"] - 1) // PAGE_SIZE + 2)
+        ]
+        print(f"Fetching {len(jobs) + len(tafsir_jobs)} pages (cached pages are skipped)...")
         bodies = await asyncio.gather(*(job for _, job in jobs))
+        tafsir = [
+            row
+            for body in await asyncio.gather(*tafsir_jobs)
+            for row in json.loads(body)["tafsirs"]
+        ]
     verses = defaultdict(dict)  # verse key -> language -> verse
     for (lang, _), body in zip(jobs, bodies):
         for verse in json.loads(body)["verses"]:
             verses[verse["verse_key"]][lang] = verse
-    return tanzil, morphology, chapters, verses
+    return tanzil, morphology, chapters, verses, tafsir
 
 
 def parse_tanzil(raw):
@@ -220,14 +250,39 @@ def clean_translation(text):
     return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def build(tanzil, morphology, chapters, verses):
+def tafsir_passages(rows):
+    """Merge rows into passages. A verse with no text belongs to the passage before it."""
+    passages = []
+    for row in rows:
+        surah, verse = map(int, row["verse_key"].split(":"))
+        # Arabic quotations are dropped: Quran text is only ever shown from Tanzil.
+        text = re.sub(r'<(\w+) class="arabic[^>]*>.*?</\1>', " ", row["text"] or "", flags=re.S)
+        text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+        text = " ".join(re.sub(r"[\u0600-\u06ff]+", " ", text).split())
+        if text:
+            passages.append(
+                Tafsir(
+                    source=TAFSIR[1],
+                    surah_id=surah,
+                    first_verse=verse,
+                    last_verse=verse,
+                    text=text,
+                )
+            )
+        elif passages and passages[-1].surah_id == surah:
+            passages[-1].last_verse = verse
+    return passages
+
+
+def build(tanzil, morphology, chapters, verses, tafsir):
     texts = parse_tanzil(tanzil)
     morph = parse_morphology(morphology)
     if len(texts) != 6236 or len(verses) != 6236:
         raise SystemExit(f"Expected 6236 verses, got {len(texts)} (Tanzil), {len(verses)} (API)")
 
     plain = []  # words whose coloured text has different letters from Tanzil
-    Base.metadata.drop_all(engine)
+    sources = [t for t in Base.metadata.sorted_tables if t is not Explanation.__table__]
+    Base.metadata.drop_all(engine, tables=sources)
     Base.metadata.create_all(engine)
     with Session.begin() as db:
         for c in chapters:
@@ -243,6 +298,7 @@ def build(tanzil, morphology, chapters, verses):
                 )
             )
         db.flush()
+        db.add_all(tafsir_passages(tafsir))
         for key, by_lang in verses.items():
             surah, number = map(int, key.split(":"))
             v = by_lang["en"]

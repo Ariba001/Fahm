@@ -108,7 +108,12 @@ async function route() {
     scrollTo(0, 0);
   }
   $('#surahs').classList.remove('open');
-  if (verse) $(`#v${+verse}`)?.scrollIntoView();
+  if (verse) {
+    const target = $(`#v${+verse}`);
+    target?.scrollIntoView();
+    // Lines change height when the Arabic font arrives, so settle the position again.
+    if (document.fonts.status === 'loading') document.fonts.ready.then(() => target?.scrollIntoView());
+  }
   if (wordId) showWord(+wordId);
 }
 
@@ -146,6 +151,7 @@ async function showWord(id) {
     <div class="actions">
       ${w.audio ? `<button class="plain" data-say="${esc(w.audio)}">Hear this word</button>` : ''}
     </div>
+    <section id="study"><button class="primary" data-explain="${w.id}">Explain this word</button></section>
     ${w.stops.length ? `<section><h3>At this word</h3>${rows(w.stops, onCarrier, stopSign)}</section>` : ''}
     ${w.places.length ? `<section><h3>Page sign</h3>${rows(w.places, (p) => esc(p.char), named)}</section>` : ''}
     <section><h3>Letters</h3>${rows(w.letters, (l) => esc(l.display), letters)}</section>
@@ -165,6 +171,72 @@ async function showWord(id) {
     </section>` : ''}`;
   panel.classList.add('open');
   panel.scrollTop = 0;
+}
+
+const steps = {
+  collect: 'Finding every use of this word',
+  read_context: 'Reading it in each verse',
+  research_tafsir: 'Searching the commentary',
+  write: 'Writing the explanation',
+  check: 'Checking it against the verses',
+  retry: 'Fixing what the reviewer found',
+};
+
+async function explainWord(id) {
+  const box = $('#study');
+  const { lang } = settings;
+  const isCurrent = () => box.isConnected; // the learner may tap another word meanwhile
+  const done = new Set();
+  const progress = () => {
+    // Steps report when they finish, so the next unfinished one is in progress.
+    const order = ['collect', 'read_context', 'research_tafsir', 'write', ...(done.has('retry') ? ['retry'] : []), 'check'];
+    const active = order.find((step) => !done.has(step));
+    box.innerHTML = `<ul class="steps" role="status">${order.map((step) => `
+      <li class="${done.has(step) ? 'done' : step === active ? 'active' : ''}">${steps[step]}</li>`).join('')}</ul>`;
+  };
+  const fail = (message) => {
+    if (isCurrent()) box.innerHTML = `<p class="note">${esc(message)}</p><button class="primary" data-explain="${id}">Try again</button>`;
+  };
+  progress();
+  try {
+    const response = await fetch(`/api/words/${id}/explain?lang=${lang}`, { method: 'POST' });
+    if (!response.ok) throw new Error(response.status);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    let finished = false;
+    while (true) {
+      const { value, done: ended } = await reader.read();
+      if (ended) break;
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (!isCurrent()) return;
+        if (event.step) { done.add(event.step); progress(); }
+        if (event.error) { fail(event.error); return; }
+        if (event.result) { box.innerHTML = studyHtml(event.result, lang); finished = true; }
+      }
+    }
+    if (!finished) throw new Error('stream ended early');
+  } catch {
+    fail('The explanation could not be loaded. Check that the server is running.');
+  }
+}
+
+function studyHtml(study, lang) {
+  const places = (sense) => sense.usages.map((u) => `<a href="#/${u.surah}/${u.verse}/${u.word_id}">${u.surah}:${u.verse}</a>`).join(' ');
+  return `
+    <h3>What it means here</h3>
+    <p lang="${lang}">${esc(study.here)}</p>
+    ${study.tafsir ? `<blockquote>${esc(study.tafsir.quote)}<cite>${esc(study.tafsir.source)}</cite></blockquote>` : ''}
+    ${study.senses.length > 1 ? `<h3>Its meanings</h3>
+      <p lang="${lang}">${esc(study.link)}</p>
+      <ul class="senses">${study.senses.map((s) => `<li>
+        <p lang="${lang}"><strong>${esc(s.meaning)}</strong>${s.here ? ' <span class="here">here</span>' : ''}<br>${esc(s.explanation)}</p>
+        <p class="places">${places(s)}</p></li>`).join('')}</ul>` : ''}
+    ${study.doubts.length ? `<p class="doubt">The reviewer still had doubts: ${esc(study.doubts.join(' '))}</p>` : ''}
+    <p class="note">Written by AI from ${study.studied} of ${study.total} uses. Check important points with a teacher.</p>`;
 }
 
 function closePanel() {
@@ -241,8 +313,9 @@ audio.addEventListener('ended', () => {
 document.addEventListener('click', (event) => {
   const el = event.target.closest('button');
   if (!el) return;
-  const { word, play: verse, say } = el.dataset;
+  const { word, play: verse, say, explain } = el.dataset;
   if (word) showWord(+word);
+  else if (explain) explainWord(+explain);
   else if (verse) playing?.verse.number === +verse ? stop() : play(+verse);
   else if ('playSurah' in el.dataset) playing?.keepGoing ? stop() : play(1, true);
   else if (say) { stop(); audio.src = say; audio.play().catch(() => { el.textContent = 'Audio unavailable'; }); }

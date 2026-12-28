@@ -7,7 +7,8 @@ if not DB_PATH.exists():
 
 from fastapi.testclient import TestClient
 
-from quran_tutor.api import app, meaning_key
+from quran_tutor.api import app
+from quran_tutor.words import meaning_key
 
 client = TestClient(app)
 

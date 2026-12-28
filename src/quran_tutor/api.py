@@ -1,29 +1,31 @@
 """HTTP API and web app. Run with: uv run uvicorn quran_tutor.api:app"""
 
-import re
+import json
+import logging
 from collections import defaultdict
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from .db import DB_PATH, Session, Surah, Translation, Verse, Word, WordMeaning
+from .db import DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
+from .llm import MissingKey
 from .symbols import TAJWEED, explain_rules, guide, read_word
+from .word_agent import explain
+from .words import grouped_usages
 
 Language = Literal["en", "ur", "hi"]
 EXAMPLES_PER_MEANING = 5
-FILLER = set(
-    "a an the and but then so of to in for by from with is are was were "
-    "my your his her its our their".split()
-)
 
 app = FastAPI(title="Quran Tutor")
 
 if not DB_PATH.exists():
     raise RuntimeError("Quran database not found. Build it with: uv run quran-tutor-load")
+Base.metadata.create_all(engine)  # adds the explanations table to an older database
 
 
 def with_families(tajweed):
@@ -94,39 +96,16 @@ def surah(surah_id: int, lang: Language = "en"):
         }
 
 
-def meaning_key(text):
-    """Group glosses that differ only in filler: '(is) a nation' and 'the nation'."""
-    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", text.lower())
-    text = re.sub(r"[^\w\s'’-]", " ", text)
-    kept = [w for w in text.split() if w not in FILLER]
-    return " ".join(kept) or text.strip()
-
-
 def occurrences(db, word):
-    """Every use of this word's dictionary form, grouped by how it is translated.
-
-    Grouping always uses the English glosses so results match in every language.
-    """
     if not word.lemma:
         return {"total": 0, "groups": []}
-    rows = db.execute(
-        select(Word, Verse, WordMeaning.text)
-        .join(Verse, Verse.id == Word.verse_id)
-        .join(WordMeaning, WordMeaning.word_id == Word.id)
-        .where(Word.lemma == word.lemma, Word.root == word.root, WordMeaning.language == "en")
-        .order_by(Verse.surah_id, Verse.number, Word.position)
-    ).all()
-    groups = defaultdict(list)
-    for w, v, gloss in rows:
-        groups[meaning_key(gloss)].append((w, v))
-    here = next(key for key, items in groups.items() if any(w.id == word.id for w, _ in items))
-    ordered = sorted(groups.items(), key=lambda g: (g[0] != here, -len(g[1])))
+    groups = grouped_usages(db, word)
     return {
-        "total": len(rows),
+        "total": sum(len(items) for _, items in groups),
         "groups": [
             {
                 "meaning": key,
-                "here": key == here,
+                "here": i == 0,
                 "count": len(items),
                 "examples": [
                     {
@@ -135,10 +114,10 @@ def occurrences(db, word):
                         "verse": v.number,
                         "parts": with_families(w.tajweed),
                     }
-                    for w, v in items[:EXAMPLES_PER_MEANING]
+                    for w, v, _ in items[:EXAMPLES_PER_MEANING]
                 ],
             }
-            for key, items in ordered
+            for i, (key, items) in enumerate(groups)
         ],
     }
 
@@ -167,6 +146,27 @@ def word(word_id: int):
             **read_word(w.text),
             "occurrences": occurrences(db, w),
         }
+
+
+@app.post("/api/words/{word_id}/explain")
+def explain_word(word_id: int, lang: Language = "en"):
+    """Run the Word Meaning agents. Streams one JSON object per line."""
+    with Session() as db:
+        if not db.get(Word, word_id):
+            raise HTTPException(404, "Word not found")
+
+    def lines():
+        try:
+            for event in explain(word_id, lang):
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except MissingKey as error:
+            yield json.dumps({"error": str(error)}) + "\n"
+        except Exception:
+            logging.exception("Word Meaning agents failed for word %s", word_id)
+            message = "The explanation could not be completed. Wait a minute and try again."
+            yield json.dumps({"error": message}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @app.get("/api/signs")

@@ -71,4 +71,26 @@ class Translation(Base):
     source: Mapped[str]
 
 
+class Tafsir(Base):
+    """One commentary passage. It often covers several verses at once."""
+
+    __tablename__ = "tafsir"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str]
+    surah_id: Mapped[int] = mapped_column(ForeignKey("surahs.id"), index=True)
+    first_verse: Mapped[int]
+    last_verse: Mapped[int]
+    text: Mapped[str]
+
+
+class Explanation(Base):
+    """Saved output of the Word Meaning agents. Kept when the source data is rebuilt."""
+
+    __tablename__ = "explanations"
+    word_id: Mapped[int] = mapped_column(primary_key=True)
+    language: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[str] = mapped_column(primary_key=True)
+    result: Mapped[dict] = mapped_column(JSON)
+
+
 Index("ix_verse_ref", Verse.surah_id, Verse.number, unique=True)
