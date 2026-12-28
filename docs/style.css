@@ -296,6 +296,24 @@ progress::-moz-progress-bar { background: var(--lapis); }
 .told .no { color: var(--soft); font-size: 14px; }
 #hadiths + .primary { margin-top: 14px; }
 
+/* Adhkar page */
+.adhkar .layout { grid-template-columns: minmax(0, 1fr); }
+.adhkar #surahs, .adhkar #word, .adhkar #reader, .adhkar .tools :is(#mode, .switch), .adhkar #open-surahs { display: none; }
+#adhkar { width: min(760px, 100%); min-height: calc(100vh - var(--bar)); margin: 0 auto; padding: 34px 20px 80px; outline: 0; }
+#adhkar[hidden] { display: none; }
+#adhkar h1 { font-size: 28px; font-weight: 600; line-height: 1.25; }
+#adhkar h1 + .note { font-size: 16px; margin: 6px 0 0; max-width: 62ch; }
+#adhkar h2 { font-size: 20px; font-weight: 600; margin: 36px 0 8px; }
+#adhkar a { color: var(--lapis); text-decoration: none; margin-inline-start: 6px; }
+.dua { padding: 16px 0 18px; border-top: 1px solid var(--line); }
+.dua header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.dua h3 { font-size: 17px; font-weight: 600; }
+.dua .times { color: var(--gold); font-weight: 500; font-size: 15px; }
+.dua p { margin-bottom: 8px; }
+.dua .roman { color: var(--soft); font-style: italic; }
+.dua .note b { color: var(--gold); font-weight: 600; }
+.about-sources li { margin-bottom: 8px; color: var(--soft); max-width: 68ch; }
+
 /* Signs guide */
 #signs { width: min(860px, 94vw); max-height: 88vh; border: 0; border-radius: 14px; padding: 26px 30px 34px; background: var(--page); color: var(--ink); }
 #signs::backdrop { background: #0a1020a0; }
@@ -314,13 +332,14 @@ progress::-moz-progress-bar { background: var(--lapis); }
 @media (max-width: 760px) {
   body { --bar: 96px; }
   body.asking { --bar: 60px; }
-  .prophets .only-small, .learning .only-small { display: none; }
+  .prophets .only-small, .learning .only-small, .adhkar .only-small { display: none; }
   .brand { font-size: 17px; }
   .numbers { gap: 12px; }
   .numbers dd { font-size: 25px; }
   .only-small { display: block; margin-left: auto; }
   .asking .tools { width: auto; margin-left: auto; }
-  .pages a { padding: 2px 8px; }
+  .pages { flex: 1 1 0; min-width: 0; gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .pages a { padding: 2px 7px; }
   .bar { flex-wrap: wrap; gap: 0 14px; padding: 8px 14px; }
   .tools { width: 100%; margin: 0; gap: 12px; font-size: 14px; overflow-x: auto; }
   .layout { grid-template-columns: minmax(0, 1fr); }

@@ -19,6 +19,7 @@ Learn to read, pronounce and understand the Quran, word by word.
   with a tip for making the right sound
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
   passages that tell it, with the hadiths that speak of him. No AI is involved
+- **Adhkar:** 24 duas and azkar in Arabic, Roman, English and Hindi, each with its source
 - Recitation by Mishary Alafasy with each word highlighted as it is read
 - A guide to every sign used in the text
 
@@ -132,7 +133,7 @@ uv run python -m quran_tutor.meanings    # lists the meanings to check
 
 ## The version for GitHub Pages
 
-`docs/` is the app without a server: reading, word pages, prophets and the tutor. Progress is
+`docs/` is the app without a server: reading, word pages, prophets, adhkar and the tutor. Progress is
 kept in each visitor's browser and can be saved to a file. The chat, "Explain this word", the
 translation check and the recitation listener need the full app.
 
@@ -220,6 +221,7 @@ This page shows only exact texts, so nothing depends on a model.
 | `recitation.py` | Compares a recording with the sounds of a verse |
 | `tutor.py` | The learner's memory, the lesson graph and progress |
 | `prophets.py`, `prophets.toml` | The prophets' stories and where they are told |
+| `adhkar.py`, `adhkar.toml` | The duas and azkar. Quran duas take their Arabic from the database |
 | `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
 | `export_site.py`, `site/` | Builds the version for GitHub Pages |

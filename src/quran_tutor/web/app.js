@@ -112,9 +112,13 @@ async function route() {
   const isAsk = location.hash === '#/ask';
   const isProphets = location.hash.startsWith('#/prophets');
   const isLearn = location.hash === '#/learn';
+  const isAdhkar = location.hash === '#/adhkar';
   document.body.classList.toggle('asking', isAsk);
   document.body.classList.toggle('prophets', isProphets);
   document.body.classList.toggle('learning', isLearn);
+  document.body.classList.toggle('adhkar', isAdhkar);
+  $('#adhkar').hidden = !isAdhkar;
+  $('#go-adhkar').toggleAttribute('aria-current', isAdhkar);
   $('#learn').hidden = !isLearn;
   $('#go-learn').toggleAttribute('aria-current', isLearn);
   tutor.close();
@@ -123,7 +127,7 @@ async function route() {
   $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
   $('#go-prophets').toggleAttribute('aria-current', isProphets);
-  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar);
   if (isLearn) {
     stop();
     document.title = 'Learn · Fahm';
@@ -132,6 +136,10 @@ async function route() {
   if (isProphets) {
     stop();
     return showProphets(location.hash.split('/')[2]);
+  }
+  if (isAdhkar) {
+    stop();
+    return showAdhkar();
   }
   if (isAsk) {
     stop();
@@ -487,6 +495,44 @@ async function moreHadiths(button) {
 $('#prophets').addEventListener('toggle', (event) => {
   if (event.target.matches('.event') && event.target.open) openEvent(event.target);
 }, true);
+
+/* ---------- Adhkar page: a fixed collection, no AI ---------- */
+
+const KINDS = { weak: 'Weak narration', personal: 'Personal dua' };
+
+function duaHtml(dua, lang) {
+  const link = dua.verse ? `<a href="#/${dua.verse}">Open in reader</a>`
+    : dua.hadith ? `<a href="https://sunnah.com/${dua.hadith}" target="_blank" rel="noopener">sunnah.com</a>` : '';
+  return `<article class="dua">
+    <header><h3>${dua.number}. ${esc(dua.title)}</h3>${dua.times ? `<span class="times">${esc(dua.times)}</span>` : ''}</header>
+    <p class="ar verse-text" lang="ar">${esc(dua.arabic)}</p>
+    <p class="roman">${esc(dua.roman)}</p>
+    <p lang="${lang}">${esc(dua[lang])}</p>
+    <p class="note">${dua.kind ? `<b>${KINDS[dua.kind]}.</b> ` : ''}${esc(dua.source)} ${link}</p>
+    ${dua.short_arabic ? `<p class="note">Short form</p><p class="ar verse-text" lang="ar">${esc(dua.short_arabic)}</p><p class="roman">${esc(dua.short_roman)}</p>` : ''}
+    ${dua.note ? `<p class="note">${esc(dua.note)}</p>` : ''}</article>`;
+}
+
+async function showAdhkar() {
+  const page = $('#adhkar');
+  document.title = 'Adhkar · Fahm';
+  let groups;
+  try { groups = await get('/api/adhkar'); } catch {
+    page.innerHTML = '<p class="empty">This page could not be loaded. Check your connection, then reload.</p>';
+    return;
+  }
+  const lang = settings.lang === 'hi' ? 'hi' : 'en'; // there is no Urdu yet
+  page.innerHTML = `
+    <h1>Adhkar</h1>
+    <p class="note">Duas and azkar in Arabic and Roman letters, with their meaning in English or Hindi.${settings.lang === 'ur' ? ' There is no Urdu yet, so the meanings are in English.' : ''}</p>
+    ${groups.map((g) => `<h2>${esc(g.title)}</h2>${g.duas.map((d) => duaHtml(d, lang)).join('')}`).join('')}
+    <h2>About the sources</h2>
+    <ul class="about-sources">
+      <li>Sources with a link were compared with the Quran text, Bukhari or Muslim. The others have not been checked against the hadith collections, so confirm them with a scholar or on sunnah.com before sharing.</li>
+      <li>A personal dua has no known hadith source. Do not attribute it to the Prophet ﷺ.</li>
+      <li>Do not present a weak narration as an authentic saying of the Prophet ﷺ.</li>
+    </ul>`;
+}
 
 /* ---------- Learn page ---------- */
 

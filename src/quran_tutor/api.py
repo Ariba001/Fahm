@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from . import lessons, meanings, prophets, recitation
+from . import adhkar, lessons, meanings, prophets, recitation
 from .chat_agent import ask, full_source
 from .db import DATA_DIR, DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
@@ -341,6 +341,11 @@ def passage(surah_id: int, first: int, last: int, lang: Language = "en"):
     if not verses:
         raise HTTPException(404, "Passage not found")
     return verses
+
+
+@app.get("/api/adhkar")
+def all_adhkar():
+    return adhkar.collection()
 
 
 @app.get("/api/signs")

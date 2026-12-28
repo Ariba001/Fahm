@@ -204,6 +204,7 @@ const routes = [
   [/^words\/(\d+)$/, ([id]) => word(+id)],
   [/^signs$/, () => info.signs],
   [/^recite$/, () => ({ available: false })],
+  [/^adhkar$/, () => file('adhkar')],
   [/^prophets$/, async () => Object.values(await file('prophets')).map(({ events, also_named, hadith_note, ...p }) => ({ ...p, events: events.length }))],
   [/^prophets\/([\w-]+)$/, async ([id]) => (await file('prophets'))[id]],
   [/^prophets\/([\w-]+)\/hadiths$/, ([id], { lang, start }) => hadiths(id, +start, lang)],
