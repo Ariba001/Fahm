@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from groq import BadRequestError
 from langchain_groq import ChatGroq
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -29,4 +30,7 @@ def chat(model, max_tokens=1200):
 
 
 def structured(model, schema, max_tokens=1200):
-    return chat(model, max_tokens).with_structured_output(schema, method="json_schema", strict=True)
+    """max_tokens also covers the model's hidden reasoning, so keep it well above the reply size."""
+    model = chat(model, max_tokens).with_structured_output(schema, method="json_schema", strict=True)
+    # Groq answers 400 when a reply does not fit the schema. A second try usually works.
+    return model.with_retry(retry_if_exception_type=(BadRequestError,), stop_after_attempt=2)

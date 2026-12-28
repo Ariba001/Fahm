@@ -8,7 +8,6 @@ turns those numbers back into verses from the database.
 """
 
 import operator
-import re
 from typing import Annotated, TypedDict
 
 from langchain.agents import create_agent
@@ -21,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import tafsir
 from .db import Explanation, Session
+from .guards import Review, vowelled_arabic
 from .llm import FAST_MODEL, STRONG_MODEL, chat, structured
 from .words import load_usages
 
@@ -62,11 +62,6 @@ class Study(BaseModel):
     here: str = Field(description="Two or three simple sentences: the meaning in usage 1 and why")
     link: str = Field(description="One sentence: the idea that connects all the meanings")
     senses: list[Sense]
-
-
-class Review(BaseModel):
-    approved: bool
-    problems: list[str] = Field(description="Specific errors to fix. Empty if approved")
 
 
 class State(TypedDict, total=False):
@@ -211,8 +206,7 @@ def find_errors(draft, usages, word):
         + [f"{s['meaning']} {s['explanation']}" for s in draft["senses"]]
     )
     # Fully vowelled Arabic means the model is writing Quran text from memory.
-    vowelled = re.findall(r"[\u0621-\u0652\u0670\u0671]*[\u064b-\u0650\u0652][\u0621-\u0652]*", prose)
-    if len(set(vowelled) - {word["text"], word["lemma"]}) > 1:
+    if vowelled_arabic(prose.replace(word["text"], "").replace(word["lemma"], "")):
         errors.append("Do not write vowelled Arabic text")
     return errors
 

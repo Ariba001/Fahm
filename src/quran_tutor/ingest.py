@@ -18,7 +18,6 @@ from .db import (
     DATA_DIR,
     DB_PATH,
     Base,
-    Explanation,
     Session,
     Surah,
     Tafsir,
@@ -46,6 +45,7 @@ TRANSLATIONS = {  # language: (quran.com resource id, name)
     "hi": (122, "Maulana Azizul Haque al-Umari"),
 }
 TAFSIR = (169, "Ibn Kathir (Abridged)")
+KEEP = {"explanations", "hadiths"}  # not rebuilt here
 PAGE_SIZE = 50
 VERSE_AUDIO = "https://verses.quran.com/"
 WORD_AUDIO = "https://audio.qurancdn.com/"
@@ -281,7 +281,7 @@ def build(tanzil, morphology, chapters, verses, tafsir):
         raise SystemExit(f"Expected 6236 verses, got {len(texts)} (Tanzil), {len(verses)} (API)")
 
     plain = []  # words whose coloured text has different letters from Tanzil
-    sources = [t for t in Base.metadata.sorted_tables if t is not Explanation.__table__]
+    sources = [t for t in Base.metadata.sorted_tables if t.name not in KEEP]
     Base.metadata.drop_all(engine, tables=sources)
     Base.metadata.create_all(engine)
     with Session.begin() as db:
@@ -363,7 +363,11 @@ def build(tanzil, morphology, chapters, verses, tafsir):
 
 
 def main():
+    from . import ingest_hadith, search
+
     build(*asyncio.run(download()))
+    ingest_hadith.main()
+    search.build()
 
 
 if __name__ == "__main__":

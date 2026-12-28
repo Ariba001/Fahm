@@ -10,6 +10,8 @@ Learn to read, pronounce and understand the Quran, word by word.
 - See how the same word is translated in other surahs. For example, *ummah* is
   "period" in 12:45 and "nation" or "religion" elsewhere
 - **Explain this word:** a team of AI agents studies the word and explains its meanings
+- **Ask:** a chatbot that answers from the Quran, Sahih al-Bukhari and Sahih Muslim,
+  always with its sources, in English, Urdu, Hindi or Arabic
 - Recitation by Mishary Alafasy with each word highlighted as it is read
 - A guide to every sign used in the text
 
@@ -19,14 +21,14 @@ Needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run quran-tutor-load                      # once: downloads the data and builds data/quran.db
+uv run quran-tutor-load                      # once: downloads the data, builds the database and search index
 uv run uvicorn quran_tutor.api:app           # then open http://localhost:8000
 uv run pytest
 ```
 
 Fonts and audio load from the internet.
 
-For AI explanations, copy `.env.example` to `.env` and add a key from
+For AI explanations and answers, copy `.env.example` to `.env` and add a key from
 [console.groq.com](https://console.groq.com). Everything else works without one.
 
 ## Word Meaning agents
@@ -49,6 +51,34 @@ collect ─┬─> context readers (parallel) ─┬─> writer ─> reviewer �
 - Approved explanations are saved, so each word is only paid for once.
 - If the reviewer still has doubts, the learner sees them.
 
+## Chat agents
+
+```
+plan ─┬─> Quran researcher  ─┬─> writer ─> reviewer ─┬─> answer
+      ├─> hadith researcher ─┘     ^───── retry ─────┘
+      └─> direct reply: a reference such as 2:255, or an unrelated question
+```
+
+- **Search** combines meaning (Chroma vectors) and keywords (BM25) with LlamaIndex. The
+  embedding model runs locally, so searching is free.
+- **The planner** turns a question in any language into short English topics, because full
+  sentences search badly.
+- **Texts come from the database.** Models only return source numbers.
+- **Code rejects** missing or unknown sources, invented quotations and vowelled Arabic. A
+  reviewer model then checks the meaning. If two drafts fail, only the sources are shown.
+- **Conversations are saved** with a LangGraph checkpointer, so follow-ups work.
+- Personal rulings are referred to a scholar.
+
+Search quality, from `uv run python evals/search.py` (a right source in the top 5):
+
+| Method | Quran, 20 topics | Hadith, 15 topics |
+|---|---|---|
+| Meaning only | 17 | 9 |
+| Keywords only | 16 | 13 |
+| **Combined** | **19** | **14** |
+
+The topic lists are small and hand-picked, so treat these as a way to compare methods.
+
 The tests run the agents against a local stand-in for the Groq API (`tests/fake_groq.py`),
 so they need no key.
 
@@ -63,6 +93,10 @@ so they need no key.
 | `words.py` | Finds every use of a word and picks a varied sample |
 | `tafsir.py` | Searches the commentary with LlamaIndex |
 | `word_agent.py` | The LangGraph workflow |
+| `ingest_hadith.py` | Loads Bukhari and Muslim with their standard numbers |
+| `search.py` | Quran and hadith search indexes |
+| `chat_agent.py` | The LangGraph chat workflow |
+| `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
 | `api.py` | FastAPI endpoints and the web app |
 | `web/` | Interface in plain HTML, CSS and JavaScript |
@@ -73,7 +107,7 @@ contains a sign the app cannot explain.
 
 ## Next
 
-A chatbot that answers from the Quran and hadith with sources, then recitation practice.
+Recitation practice, then lessons and quizzes based on progress.
 
 ## Sources
 
@@ -81,6 +115,10 @@ A chatbot that answers from the Quran and hadith with sources, then recitation p
 - Word meanings, translations, tafsir, tajweed rules and audio: [Quran.com](https://quran.com)
 - Roots and grammar: [Quranic Arabic Corpus](https://corpus.quran.com), in the
   [mustafa0x/quran-morphology](https://github.com/mustafa0x/quran-morphology) version
+
+- Hadith: [fawazahmed0/hadith-api](https://github.com/fawazahmed0/hadith-api), public domain.
+  Its Arabic and English were compared with
+  [hadith-json](https://github.com/AhmedBaset/hadith-json), which follows sunnah.com
 
 Data is downloaded, not included here. Check each source's terms before publishing or
 commercial use, especially for the translations.

@@ -83,6 +83,17 @@ function renderSurah(surah, data) {
 }
 
 async function route() {
+  const isAsk = location.hash === '#/ask';
+  document.body.classList.toggle('asking', isAsk);
+  $('#ask').hidden = !isAsk;
+  $('#go-ask').toggleAttribute('aria-current', isAsk);
+  $('#go-read').toggleAttribute('aria-current', !isAsk);
+  if (isAsk) {
+    stop();
+    document.title = 'Ask · Quran Tutor';
+    $('#question').focus();
+    return;
+  }
   const [, id = '1', verse, wordId] = location.hash.split('/');
   const surah = surahs.find((s) => s.id === +id) ?? surahs[0];
   if (current.id !== surah.id || current.lang !== settings.lang) {
@@ -101,12 +112,13 @@ async function route() {
     }
     if (location.hash.split('/')[1] !== id && location.hash) return; // moved on while loading
     current = { id: surah.id, lang, verses: data.verses };
-    document.title = `${surah.name} · Quran Tutor`;
     renderSurah(surah, data);
     renderSurahs();
     $('#surah-list [aria-current]')?.scrollIntoView({ block: 'nearest' });
     scrollTo(0, 0);
   }
+  document.title = `${surah.name} · Quran Tutor`;
+  $('#go-read').href = `#/${surah.id}`;
   $('#surahs').classList.remove('open');
   if (verse) {
     const target = $(`#v${+verse}`);
@@ -199,29 +211,37 @@ async function explainWord(id) {
   };
   progress();
   try {
-    const response = await fetch(`/api/words/${id}/explain?lang=${lang}`, { method: 'POST' });
-    if (!response.ok) throw new Error(response.status);
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    let finished = false;
-    while (true) {
-      const { value, done: ended } = await reader.read();
-      if (ended) break;
-      buffer += value;
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines) {
-        const event = JSON.parse(line);
-        if (!isCurrent()) return;
-        if (event.step) { done.add(event.step); progress(); }
-        if (event.error) { fail(event.error); return; }
-        if (event.result) { box.innerHTML = studyHtml(event.result, lang); finished = true; }
-      }
-    }
-    if (!finished) throw new Error('stream ended early');
+    await stream(`/api/words/${id}/explain?lang=${lang}`, null, (event) => {
+      if (!isCurrent()) return;
+      if (event.step) { done.add(event.step); progress(); }
+      if (event.error) fail(event.error);
+      if (event.result) box.innerHTML = studyHtml(event.result, lang);
+    });
   } catch {
     fail('The explanation could not be loaded. Check that the server is running.');
   }
+}
+
+/* The agents send one JSON object per line while they work. */
+async function stream(path, body, onEvent) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let last = {};
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) { last = JSON.parse(line); onEvent(last); }
+  }
+  if (!last.result && !last.error) throw new Error('The stream ended early');
 }
 
 function studyHtml(study, lang) {
@@ -241,6 +261,95 @@ function studyHtml(study, lang) {
 
 function closePanel() {
   $('#word').classList.remove('open');
+}
+
+/* ---------- Ask page ---------- */
+
+let thread = crypto.randomUUID?.() ?? '00000000-0000-4000-8000-' + String(Date.now()).slice(-12);
+let asking = false;
+const starters = [
+  'What do the Quran and hadith say about patience?',
+  'How should we treat our neighbours?',
+  'माता-पिता के बारे में क़ुरआन क्या कहता है?',
+  'روزے کا مقصد کیا ہے؟',
+  'Show me 2:255',
+];
+const chatSteps = {
+  plan: 'Understanding the question',
+  quran_researcher: 'Searching the Quran',
+  hadith_researcher: 'Searching Bukhari and Muslim',
+  write: 'Writing the answer',
+  retry: 'Fixing what the reviewer found',
+  verify: 'Checking it against the sources',
+};
+
+function newChat() {
+  $('#chat').innerHTML = `<h1>Ask about the Quran and hadith</h1>
+    <p class="note">Answers come only from the Quran, Sahih al-Bukhari and Sahih Muslim, and always show their sources. Ask in English, Urdu, Hindi or Arabic.</p>
+    <div class="starters">${starters.map((q) => `<button data-ask="${esc(q)}" dir="auto">${esc(q)}</button>`).join('')}</div>`;
+}
+
+async function askQuestion(message) {
+  if (asking || !message.trim()) return;
+  asking = true;
+  $('#ask-form button').disabled = true;
+  if ($('.starters')) $('#chat').innerHTML = '';
+  $('#chat').insertAdjacentHTML('beforeend', `<h2 class="asked" dir="auto">${esc(message)}</h2><div class="answer"></div>`);
+  const box = $('#chat').lastElementChild;
+  box.previousElementSibling.scrollIntoView();
+  const done = new Set();
+  let searching = ['quran', 'hadith'];
+  const progress = () => {
+    const order = ['plan', ...searching.map((s) => `${s}_researcher`), 'write', ...(done.has('retry') ? ['retry'] : []), 'verify'];
+    const active = order.find((step) => !done.has(step));
+    box.innerHTML = `<ul class="steps" role="status">${order.map((step) => `
+      <li class="${done.has(step) ? 'done' : step === active ? 'active' : ''}">${chatSteps[step]}</li>`).join('')}</ul>`;
+  };
+  const fail = (text) => {
+    box.innerHTML = `<p class="note">${esc(text)}</p><button class="plain" data-ask="${esc(message)}">Try again</button>`;
+  };
+  progress();
+  try {
+    await stream('/api/chat', { message, thread }, (event) => {
+      if (event.searching) searching = event.searching;
+      if (event.step) { done.add(event.step); progress(); }
+      if (event.error) fail(event.error);
+      if (event.result) box.innerHTML = answerHtml(event.result);
+    });
+  } catch {
+    fail('The answer could not be loaded. Check that the server is running.');
+  }
+  asking = false;
+  $('#ask-form button').disabled = false;
+}
+
+let answers = 0;
+function answerHtml(answer) {
+  const id = ++answers;
+  const cite = (n) => `<a class="cite" href="#" data-source="s${id}-${n}" title="${esc(answer.sources[n - 1].label)}">${n}</a>`;
+  return `
+    ${answer.paragraphs.map((p) => `<p lang="${answer.language}" dir="auto">${esc(p.text)}${p.sources.map(cite).join('')}</p>`).join('')}
+    ${answer.advice ? `<p class="advice" lang="${answer.language}" dir="auto">${esc(answer.advice)}</p>` : ''}
+    ${answer.doubts.length ? `<p class="doubt">The reviewer still had doubts: ${esc(answer.doubts.join(' '))}</p>` : ''}
+    ${answer.written_by_ai && answer.sources.length ? '<h2>Sources</h2>' : ''}
+    ${answer.sources.map((s, i) => card(s, i + 1, `s${id}-${i + 1}`, answer.written_by_ai)).join('')}
+    ${answer.written_by_ai ? '<p class="note">The answer is written by AI. The sources are exact. Read them, and check important points with a scholar.</p>' : ''}`;
+}
+
+function card(source, number, id, showNumber) {
+  const badge = showNumber ? `<span class="cite">${number}</span>` : '';
+  const long = source.text.length > 700;
+  const text = `<p lang="${source.text_language}" class="${long ? 'long' : ''}">${esc(source.text)}</p>${long ? '<button class="plain" data-more>Show all</button>' : ''}`;
+  if (source.kind === 'quran') {
+    return `<article class="card" id="${id}">
+      <header>${badge}<b>${esc(source.label)}</b><a href="#/${source.surah}/${source.verse}">Open in reader</a></header>
+      <p class="ar verse-text" lang="ar">${source.words.map(arabic).join(' ')}</p>
+      ${text}</article>`;
+  }
+  return `<article class="card" id="${id}">
+    <header>${badge}<b>${esc(source.label)}</b><span>${esc(source.book)}</span>${source.url ? `<a href="${esc(source.url)}" target="_blank" rel="noopener">sunnah.com</a>` : ''}</header>
+    ${text}
+    <details><summary>Arabic text</summary><p class="ar hadith-text" lang="ar">${esc(source.arabic)}</p></details></article>`;
 }
 
 /* ---------- Signs guide ---------- */
@@ -311,6 +420,15 @@ audio.addEventListener('ended', () => {
 /* ---------- Events ---------- */
 
 document.addEventListener('click', (event) => {
+  const cited = event.target.closest('[data-source]');
+  if (cited) {
+    event.preventDefault();
+    const source = document.getElementById(cited.dataset.source);
+    document.querySelectorAll('.card.lit').forEach((el) => el.classList.remove('lit'));
+    source.classList.add('lit');
+    source.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   const el = event.target.closest('button');
   if (!el) return;
   const { word, play: verse, say, explain } = el.dataset;
@@ -319,6 +437,8 @@ document.addEventListener('click', (event) => {
   else if (verse) playing?.verse.number === +verse ? stop() : play(+verse);
   else if ('playSurah' in el.dataset) playing?.keepGoing ? stop() : play(1, true);
   else if (say) { stop(); audio.src = say; audio.play().catch(() => { el.textContent = 'Audio unavailable'; }); }
+  else if (el.dataset.ask) askQuestion(el.dataset.ask);
+  else if ('more' in el.dataset) { el.previousElementSibling.classList.remove('long'); el.remove(); }
   else if ('close' in el.dataset) closePanel();
   else if ('closeSigns' in el.dataset) $('#signs').close();
 });
@@ -341,10 +461,20 @@ $('#search').addEventListener('keydown', (event) => {
 $('#open-surahs').addEventListener('click', () => $('#surahs').classList.toggle('open'));
 $('#open-signs').addEventListener('click', showSigns);
 $('#signs').addEventListener('click', (event) => { if (event.target.id === 'signs') event.target.close(); });
+$('#ask-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (asking) return;
+  askQuestion($('#question').value);
+  $('#question').value = '';
+});
+$('#question').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('#ask-form').requestSubmit(); }
+});
 addEventListener('hashchange', route);
 
 applySettings();
 emptyPanel();
+newChat();
 try {
   surahs = await get('/api/surahs');
   renderSurahs();

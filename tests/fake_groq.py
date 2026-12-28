@@ -11,6 +11,8 @@ class FakeGroq:
     def __init__(self, answers):
         self.answers = answers
         self.requests = []
+        self.always_invalid = lambda body: False
+        self.invalid_replies = 0  # how many calls to fail before answering
         self.lock = threading.Lock()
         fake = self
 
@@ -19,8 +21,14 @@ class FakeGroq:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 with fake.lock:
                     fake.requests.append(body)
-                reply = json.dumps(fake.reply(body)).encode()
-                self.send_response(200)
+                reply = fake.reply(body)
+                status = 200
+                if fake.invalid_replies or fake.always_invalid(body):
+                    fake.invalid_replies = max(0, fake.invalid_replies - 1)
+                    error = {"message": "Failed to validate JSON", "code": "json_validate_failed"}
+                    status, reply = 400, {"error": error}
+                reply = json.dumps(reply).encode()
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(reply)))
                 self.end_headers()
@@ -68,6 +76,13 @@ class FakeGroq:
         }
 
 
+def source_numbers(body):
+    """The sources listed as [1], [2] in a chat prompt."""
+    import re
+
+    return [int(n) for n in re.findall(r"^\[(\d+)\](?!.*\(nearby\))", body["messages"][-1]["content"], re.M)]
+
+
 def usage_numbers(body):
     """The usage numbers listed in a prompt."""
     import re
@@ -103,6 +118,27 @@ def good_answers():
             ],
         },
         "Review": lambda b: {"approved": True, "problems": []},
+        "Plan": lambda b: {
+            "language": "en",
+            "question": "What do the Quran and hadith say about patience?",
+            "about_islam": True,
+            "overview": False,
+            "person": "",
+            "topics": ["patience and steadfastness", "patience at the first stroke of a calamity"],
+            "use_quran": True,
+            "use_hadith": True,
+            "personal_ruling": False,
+        },
+        "Selection": lambda b: {"relevant": source_numbers(b)[:2]},
+        "Answer": lambda b: {
+            "enough": True,
+            "paragraphs": [
+                {"text": "Patience is praised, and God is with those who hold to it.",
+                 "sources": source_numbers(b)[:2]},
+                {"text": "It matters most when a hardship first arrives.",
+                 "sources": source_numbers(b)[2:3]},
+            ],
+        },
     }
 
 

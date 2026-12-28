@@ -13,6 +13,7 @@
 <body>
   <header class="bar">
     <a class="brand" href="#/1">Quran Tutor</a>
+    <nav class="pages" aria-label="Pages"><a href="#/1" id="go-read">Read</a><a href="#/ask" id="go-ask">Ask</a></nav>
     <button id="open-surahs" class="plain only-small">Surahs</button>
     <nav class="tools">
       <div class="segmented" id="mode" role="group" aria-label="View">
@@ -35,6 +36,13 @@
       <ol id="surah-list"></ol>
     </aside>
     <main id="reader" tabindex="-1"></main>
+    <main id="ask" hidden>
+      <div id="chat" aria-live="polite"></div>
+      <form id="ask-form">
+        <textarea id="question" rows="1" maxlength="500" dir="auto" placeholder="Ask about the Quran and hadith" aria-label="Your question"></textarea>
+        <button class="primary">Ask</button>
+      </form>
+    </main>
     <aside id="word" aria-label="Word details" aria-live="polite"></aside>
   </div>
 

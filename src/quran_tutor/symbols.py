@@ -246,6 +246,11 @@ def _say(item):
     return sound + vowel
 
 
+def with_families(tajweed):
+    """Replace each tajweed rule by its colour family, for display."""
+    return [[text, TAJWEED[rule][0] if rule in TAJWEED else None] for text, rule in tajweed]
+
+
 def explain_rules(tajweed):
     seen = {}
     for text, rule in tajweed:

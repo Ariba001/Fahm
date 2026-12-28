@@ -5,16 +5,19 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from .chat_agent import ask
 from .db import DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
 from .llm import MissingKey
-from .symbols import TAJWEED, explain_rules, guide, read_word
+from .symbols import explain_rules, guide, read_word, with_families
 from .word_agent import explain
 from .words import grouped_usages
 
@@ -26,10 +29,6 @@ app = FastAPI(title="Quran Tutor")
 if not DB_PATH.exists():
     raise RuntimeError("Quran database not found. Build it with: uv run quran-tutor-load")
 Base.metadata.create_all(engine)  # adds the explanations table to an older database
-
-
-def with_families(tajweed):
-    return [[text, TAJWEED[rule][0] if rule in TAJWEED else None] for text, rule in tajweed]
 
 
 @app.get("/api/surahs")
@@ -155,15 +154,30 @@ def explain_word(word_id: int, lang: Language = "en"):
         if not db.get(Word, word_id):
             raise HTTPException(404, "Word not found")
 
+    return stream(explain(word_id, lang), f"Word Meaning agents, word {word_id}")
+
+
+class Question(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+    thread: UUID  # one conversation
+
+
+@app.post("/api/chat")
+def chat(question: Question):
+    """Ask the Quran and hadith agents. Streams one JSON object per line."""
+    return stream(ask(question.message.strip(), str(question.thread)), "Chat agents")
+
+
+def stream(events, name):
     def lines():
         try:
-            for event in explain(word_id, lang):
+            for event in events:
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         except MissingKey as error:
             yield json.dumps({"error": str(error)}) + "\n"
         except Exception:
-            logging.exception("Word Meaning agents failed for word %s", word_id)
-            message = "The explanation could not be completed. Wait a minute and try again."
+            logging.exception("%s failed", name)
+            message = "The answer could not be completed. Wait a minute and try again."
             yield json.dumps({"error": message}) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson")

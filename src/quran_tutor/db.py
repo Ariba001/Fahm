@@ -83,6 +83,17 @@ class Tafsir(Base):
     text: Mapped[str]
 
 
+class Hadith(Base):
+    __tablename__ = "hadiths"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    collection: Mapped[str] = mapped_column(index=True)  # "bukhari" or "muslim"
+    number: Mapped[str]  # the standard number, such as "8a"
+    book: Mapped[str]
+    arabic: Mapped[str]
+    english: Mapped[str]
+    urdu: Mapped[str]
+
+
 class Explanation(Base):
     """Saved output of the Word Meaning agents. Kept when the source data is rebuilt."""
 
