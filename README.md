@@ -20,7 +20,8 @@ Learn to read, pronounce and understand the Quran, word by word.
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
   passages that tell it, with the hadiths that speak of him. No AI is involved
 - **Adhkar:** 24 duas and azkar in Arabic, Roman, English and Hindi, each with its source
-- Recitation by Mishary Alafasy with each word highlighted as it is read
+- Recitation by Mishary Alafasy with each word highlighted as it is read. While listening you can
+  pause, go back 5 seconds, or move to the previous or next verse
 - A guide to every sign used in the text
 
 ## Run it

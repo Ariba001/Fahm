@@ -12,6 +12,7 @@ let current = { id: null, lang: null, verses: [] };
 let canListen = false; // is the speech model installed?
 let reciting = null; // { number, close }
 let playing = null; // { verse, keepGoing }
+const BACK = 5; // seconds
 
 function load() {
   try { return JSON.parse(localStorage.getItem('settings')) ?? {}; } catch { return {}; }
@@ -85,7 +86,15 @@ function renderSurah(surah, data) {
       </article>`).join('')}
     <p class="source">Arabic text: <a href="https://tanzil.net">Tanzil Project</a>.
       Translation: ${esc(data.source)}, via Quran.com. Recitation: Mishary Alafasy.
-      Grammar: <a href="https://corpus.quran.com">Quranic Arabic Corpus</a>.</p>`;
+      Grammar: <a href="https://corpus.quran.com">Quranic Arabic Corpus</a>.</p>
+    <div id="player" role="group" aria-label="Listening" hidden>
+      <b></b>
+      <button data-player="previous">Previous verse</button>
+      <button data-player="back">Back ${BACK} s</button>
+      <button data-player="pause">Pause</button>
+      <button data-player="next">Next verse</button>
+      <button data-player="stop">Stop</button>
+    </div>`;
 }
 
 function closeRecite() {
@@ -572,6 +581,10 @@ function play(number, keepGoing = false) {
     if (error.name !== 'AbortError') { stop(); $(`[data-play="${number}"]`).textContent = 'Audio unavailable'; }
   });
   $(`[data-play="${number}"]`).textContent = 'Stop';
+  $('#player').hidden = false;
+  $('#player b').textContent = `${current.id}:${number}`;
+  $('[data-player=previous]').disabled = number === 1;
+  $('[data-player=next]').disabled = number === current.verses.length;
   if (keepGoing) {
     $('[data-play-surah]').textContent = 'Stop listening';
     $(`#v${number}`).scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -584,9 +597,35 @@ function stop() {
   if (!playing) return;
   $(`[data-play="${playing.verse.number}"]`).textContent = 'Listen';
   $('[data-play-surah]').textContent = 'Listen to surah';
+  $('#player').hidden = true;
   document.querySelectorAll('.w.playing').forEach((el) => el.classList.remove('playing'));
   playing = null;
 }
+
+/* Another verse, still going on to the end of the surah if that was asked. */
+function jump(number) {
+  play(number, playing.keepGoing);
+  $(`#v${number}`).scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+const player = {
+  previous: () => jump(playing.verse.number - 1),
+  next: () => jump(playing.verse.number + 1),
+  // At the start of a verse, back means the verse before it.
+  back: () => {
+    if (audio.currentTime < 1.5 && playing.verse.number > 1) player.previous();
+    else audio.currentTime = Math.max(0, audio.currentTime - BACK);
+  },
+  pause: () => { if (audio.paused) audio.play().catch(() => stop()); else audio.pause(); },
+  stop,
+};
+
+function showPaused() {
+  const button = $('[data-player=pause]');
+  if (button) button.textContent = audio.paused ? 'Continue' : 'Pause';
+}
+audio.addEventListener('play', showPaused);
+audio.addEventListener('pause', showPaused);
 
 function highlight() {
   if (!playing) return;
@@ -622,7 +661,8 @@ document.addEventListener('click', (event) => {
   const { word, play: verse, say, explain } = el.dataset;
   if (word) showWord(+word);
   else if (explain) explainWord(+explain);
-  else if (verse) playing?.verse.number === +verse ? stop() : play(+verse);
+  else if (verse) playing?.verse.number === +verse ? stop() : play(+verse, playing?.keepGoing);
+  else if (el.dataset.player) { if (playing) player[el.dataset.player](); }
   else if ('playSurah' in el.dataset) playing?.keepGoing ? stop() : play(1, true);
   else if (say) { stop(); audio.src = say; audio.play().catch(() => { el.textContent = 'Audio unavailable'; }); }
   else if (el.dataset.ask) askQuestion(el.dataset.ask);

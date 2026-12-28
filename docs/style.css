@@ -84,6 +84,14 @@ aside { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); ove
 .source { color: var(--soft); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
 .source a { color: var(--lapis); }
 
+/* Shown at the bottom of the reader while listening */
+#player { position: sticky; bottom: 16px; z-index: 2; width: fit-content; max-width: 100%; margin: 24px auto 0; padding: 6px 8px 6px 16px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; background: var(--page); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 18px #0003; }
+#player[hidden] { display: none; }
+#player b { color: var(--gold); font-weight: 600; margin-inline-end: 8px; }
+#player button { padding: 7px 11px; border-radius: 8px; color: var(--lapis); font-weight: 500; }
+#player button:hover:enabled { background: var(--lapis-wash); }
+#player button:disabled { opacity: .4; cursor: default; }
+
 /* Tajweed colours */
 .colours .stretch, .key.stretch { color: var(--stretch); }
 .colours .nasal, .key.nasal { color: var(--nasal); }
