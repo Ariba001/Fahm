@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from .chat_agent import ask
+from . import prophets
+from .chat_agent import ask, full_source
 from .db import DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
 from .llm import MissingKey
@@ -23,6 +24,8 @@ from .words import grouped_usages
 
 Language = Literal["en", "ur", "hi"]
 EXAMPLES_PER_MEANING = 5
+HADITHS_PER_PAGE = 10
+LONGEST_PASSAGE = 60
 
 app = FastAPI(title="Quran Tutor")
 
@@ -181,6 +184,42 @@ def stream(events, name):
             yield json.dumps({"error": message}) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+
+@app.get("/api/prophets")
+def all_prophets():
+    return prophets.overview()
+
+
+def known_prophet(prophet_id: str):
+    if prophet_id not in prophets.PROPHETS:
+        raise HTTPException(404, "Prophet not found")
+    return prophet_id
+
+
+@app.get("/api/prophets/{prophet_id}")
+def prophet(prophet_id: str):
+    return prophets.details(known_prophet(prophet_id))
+
+
+@app.get("/api/prophets/{prophet_id}/hadiths")
+def prophet_hadiths(prophet_id: str, lang: Language = "en", start: int = Query(0, ge=0)):
+    ids = prophets.hadiths()[known_prophet(prophet_id)]
+    page = ids[start : start + HADITHS_PER_PAGE]
+    return {
+        "total": len(ids),
+        "hadiths": [full_source({"kind": "hadith", "id": i}, lang) for i in page],
+    }
+
+
+@app.get("/api/passages/{surah_id}/{first}/{last}")
+def passage(surah_id: int, first: int, last: int, lang: Language = "en"):
+    if not 0 <= last - first < LONGEST_PASSAGE:
+        raise HTTPException(422, "Passage is too long")
+    verses = prophets.passage(surah_id, first, last, lang)
+    if not verses:
+        raise HTTPException(404, "Passage not found")
+    return verses
 
 
 @app.get("/api/signs")

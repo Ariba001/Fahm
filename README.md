@@ -12,6 +12,8 @@ Learn to read, pronounce and understand the Quran, word by word.
 - **Explain this word:** a team of AI agents studies the word and explains its meanings
 - **Ask:** a chatbot that answers from the Quran, Sahih al-Bukhari and Sahih Muslim,
   always with its sources, in English, Urdu, Hindi or Arabic
+- **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
+  passages that tell it, with the hadiths that speak of him. No AI is involved
 - Recitation by Mishary Alafasy with each word highlighted as it is read
 - A guide to every sign used in the text
 
@@ -82,6 +84,16 @@ The topic lists are small and hand-picked, so treat these as a way to compare me
 The tests run the agents against a local stand-in for the Groq API (`tests/fake_groq.py`),
 so they need no key.
 
+## Prophets' stories
+
+This page shows only exact texts, so nothing depends on a model.
+
+- `prophets.toml` holds the events and their verse references, checked by reading each passage.
+- Every other verse that names a prophet is found from the grammar data. The tests compare
+  the totals with the commonly known counts, such as 136 for Musa.
+- Hadiths are matched by name in the English text. Names shared with narrators, such as
+  Ibrahim and Musa, were checked by hand and listed one by one.
+
 ## How it is built
 
 | File | Purpose |
@@ -96,6 +108,7 @@ so they need no key.
 | `ingest_hadith.py` | Loads Bukhari and Muslim with their standard numbers |
 | `search.py` | Quran and hadith search indexes |
 | `chat_agent.py` | The LangGraph chat workflow |
+| `prophets.py`, `prophets.toml` | The prophets' stories and where they are told |
 | `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
 | `api.py` | FastAPI endpoints and the web app |

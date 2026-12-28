@@ -84,10 +84,18 @@ function renderSurah(surah, data) {
 
 async function route() {
   const isAsk = location.hash === '#/ask';
+  const isProphets = location.hash.startsWith('#/prophets');
   document.body.classList.toggle('asking', isAsk);
+  document.body.classList.toggle('prophets', isProphets);
   $('#ask').hidden = !isAsk;
+  $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
-  $('#go-read').toggleAttribute('aria-current', !isAsk);
+  $('#go-prophets').toggleAttribute('aria-current', isProphets);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets);
+  if (isProphets) {
+    stop();
+    return showProphets(location.hash.split('/')[2]);
+  }
   if (isAsk) {
     stop();
     document.title = 'Ask · Quran Tutor';
@@ -352,6 +360,97 @@ function card(source, number, id, showNumber) {
     <details><summary>Arabic text</summary><p class="ar hadith-text" lang="ar">${esc(source.arabic)}</p></details></article>`;
 }
 
+/* ---------- Prophets page: exact texts only, no AI ---------- */
+
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const fullName = (p) => (p.english ? `${p.name} (${p.english})` : p.name);
+
+async function showProphets(id) {
+  const page = $('#prophets');
+  const here = location.hash;
+  let data;
+  try { data = await get(`/api/prophets${id ? `/${encodeURIComponent(id)}` : ''}`); } catch {
+    page.innerHTML = '<p class="empty">This page could not be loaded. <a href="#/prophets">See all prophets</a></p>';
+    return;
+  }
+  if (location.hash !== here) return; // moved on while loading
+  document.title = `${id ? data.name : 'Prophets'} · Quran Tutor`;
+  page.innerHTML = id ? prophetHtml(data) : `
+    <h1>Stories of the prophets</h1>
+    <p class="note">The 25 prophets named in the Quran. Read where the Quran tells their stories, every verse that names them, and the hadiths of Bukhari and Muslim that speak of them. The verses and hadiths are exact texts, not AI answers.</p>
+    <ul class="people">${data.map((p) => `<li><a href="#/prophets/${p.id}">
+      <span class="ar" lang="ar">${esc(p.arabic)}</span>
+      <span><b>${esc(fullName(p))}</b><small>Named in ${count(p.verses, 'verse')}${p.hadiths ? `, ${count(p.hadiths, 'hadith')}` : ''}</small></span>
+    </a></li>`).join('')}</ul>`;
+  scrollTo(0, 0);
+  const first = $('.event', page);
+  if (first) first.open = true;
+}
+
+const passageHtml = (p) => `<section class="passage" data-passage="${p.surah}/${p.first}/${p.last}">
+  <header><b>${esc(p.label)}</b><a href="#/${p.surah}/${p.first}">Open in reader</a></header><div class="body"></div></section>`;
+
+function prophetHtml(p) {
+  const event = (title, passages) => `<details class="event">
+    <summary><b>${esc(title)}</b><span>${passages.map((x) => esc(x.label)).join(' · ')}</span></summary>
+    ${passages.map(passageHtml).join('')}</details>`;
+  return `
+    <a class="plain" href="#/prophets">All prophets</a>
+    <div class="person"><h1>${esc(fullName(p))}</h1><span class="ar" lang="ar">${esc(p.arabic)}</span></div>
+    <p class="note">Named in ${count(p.verses, 'verse')} of the Quran.</p>
+    <h2>His story in the Quran</h2>
+    <p class="note">Under each event you can see where the Quran tells it. Open one to read the verses.</p>
+    ${p.events.map((e) => event(e.title, e.passages)).join('')}
+    ${p.also_named.length ? `<h2>Other verses that name him</h2>
+      <details class="event"><summary><b>${count(p.also_named.length, 'more passage')}</b><span>${p.also_named.map((x) => esc(x.label)).join(' · ')}</span></summary>
+      ${p.also_named.map(passageHtml).join('')}</details>` : ''}
+    <h2>In Bukhari and Muslim</h2>
+    ${p.hadith_note ? `<p class="note">${esc(p.hadith_note)}</p>` : ''}
+    ${p.hadiths ? `<div id="hadiths" data-prophet="${p.id}"></div><button class="primary" data-hadiths>Show ${count(p.hadiths, 'hadith')}</button>`
+    : '<p>No hadith in these two books names him.</p>'}`;
+}
+
+/* Verses are fetched when an event is opened, because some stories are very long. */
+async function openEvent(event) {
+  const { lang } = settings;
+  await Promise.all([...event.querySelectorAll('.passage')].map(async (section) => {
+    const body = $('.body', section);
+    if (body.innerHTML && body.dataset.lang === lang) return;
+    body.dataset.lang = lang;
+    try {
+      const verses = await get(`/api/passages/${section.dataset.passage}?lang=${lang}`);
+      if (body.dataset.lang !== lang) return; // the language changed meanwhile
+      body.innerHTML = verses.map((v) => `<div class="told">
+        <p class="ar verse-text" lang="ar">${v.words.map(arabic).join(' ')} <span class="end">﴿${arabicNumber(v.number)}﴾</span></p>
+        <p lang="${lang}"><span class="no">${v.number}</span> ${esc(v.text)}</p></div>`).join('')
+        + `<p class="note">Translation: ${esc(verses[0].credit)}</p>`;
+    } catch {
+      body.innerHTML = '<p class="note">These verses could not be loaded. Close and open the event to try again.</p>';
+      body.dataset.lang = 'failed';
+    }
+  }));
+}
+
+async function moreHadiths(button) {
+  const box = $('#hadiths');
+  const start = box.children.length;
+  button.disabled = true;
+  try {
+    const { total, hadiths } = await get(`/api/prophets/${box.dataset.prophet}/hadiths?start=${start}&lang=${settings.lang}`);
+    box.insertAdjacentHTML('beforeend', hadiths.map((h, i) => card(h, start + i + 1, `h${start + i}`, false)).join(''));
+    const left = total - box.children.length;
+    button.textContent = `Show more (${left} left)`;
+    if (!left) button.remove();
+  } catch {
+    button.textContent = 'Could not load. Try again';
+  }
+  button.disabled = false;
+}
+
+$('#prophets').addEventListener('toggle', (event) => {
+  if (event.target.matches('.event') && event.target.open) openEvent(event.target);
+}, true);
+
 /* ---------- Signs guide ---------- */
 
 async function showSigns() {
@@ -439,6 +538,7 @@ document.addEventListener('click', (event) => {
   else if (say) { stop(); audio.src = say; audio.play().catch(() => { el.textContent = 'Audio unavailable'; }); }
   else if (el.dataset.ask) askQuestion(el.dataset.ask);
   else if ('more' in el.dataset) { el.previousElementSibling.classList.remove('long'); el.remove(); }
+  else if ('hadiths' in el.dataset) moreHadiths(el);
   else if ('close' in el.dataset) closePanel();
   else if ('closeSigns' in el.dataset) $('#signs').close();
 });
@@ -450,6 +550,17 @@ $('#lang').addEventListener('change', async (event) => {
   settings.lang = event.target.value;
   applySettings();
   stop();
+  if (document.body.classList.contains('prophets')) {
+    const box = $('#hadiths');
+    document.querySelectorAll('.event[open]').forEach(openEvent);
+    if (box?.children.length) { // hadiths have an Urdu text too
+      const button = $('[data-hadiths]') ?? box.insertAdjacentElement('afterend', Object.assign(document.createElement('button'), { className: 'primary' }));
+      button.dataset.hadiths = '';
+      box.innerHTML = '';
+      moreHadiths(button);
+    }
+    return;
+  }
   const selected = $('.w[aria-pressed=true]')?.dataset.word;
   await route();
   if (selected) showWord(+selected);

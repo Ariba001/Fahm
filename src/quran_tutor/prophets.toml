@@ -1,0 +1,395 @@
+# The 25 prophets named in the Quran, in their traditional order.
+#
+# events:  what happened, and every passage of the Quran that tells it.
+# lemmas:  dictionary forms of the name. Verses naming him are found from these.
+# hadith:  a pattern for the English text. Translators often keep the Arabic name,
+#          which narrators also carry, so those hadiths were read and listed in `also`.
+# Only references are kept here. All text comes from the database.
+
+[[prophet]]
+id = "adam"
+name = "Adam"
+arabic = "آدم"
+lemmas = ["آدَم"]
+hadith = '''\b(?=Adam)(?<!son of )(?<!sons of )(?<!Sons of )(?<!Son of )(?<!children of )(?<!Children of )(?<!child of )(?<!daughters of )(?<!daughters, of )(?<!offspring of )(?<!off-spring of )(?<!progeny of )(?<!descendants of )(?<!posterity of )(?<!Bani )(?<!Ibn )(?<!b\. )(?<!body of )(?<!Narrated )\bAdam\b(?!'s (?:son|offspring))(?! (?:b\.|bin))'''
+events = [
+  ["Allah tells the angels, and teaches Adam the names", "2:30-33"],
+  ["The angels bow, and Iblis refuses", "2:34", "7:11-18", "15:26-43", "17:61-65", "18:50", "20:115-116", "38:71-85"],
+  ["The tree, and leaving the garden", "2:35-39", "7:19-25", "20:117-123"],
+  ["His two sons", "5:27-31"],
+  ["Created from dust", "3:59"],
+]
+
+[[prophet]]
+id = "idris"
+name = "Idris"
+english = "Enoch"
+arabic = "إدريس"
+lemmas = ["إِدْرِيس"]
+also = ["bukhari 349", "bukhari 3207", "bukhari 3342", "bukhari 3887", "bukhari 7517", "muslim 162a", "muslim 163"]
+events = [["A man of truth, raised to a high place", "19:56-57"], ["Among the patient", "21:85-86"]]
+
+[[prophet]]
+id = "nuh"
+name = "Nuh"
+english = "Noah"
+arabic = "نوح"
+lemmas = ["نُوح"]
+hadith = '\bNoah\b'
+events = [
+  ["He calls his people", "7:59-63", "10:71-72", "11:25-34", "23:23-25", "26:105-116", "71:1-20"],
+  ["He prays for help", "21:76", "23:26", "26:117-118", "37:75", "54:9-10", "71:21-28"],
+  ["He builds the ship", "11:36-39", "23:27-30"],
+  ["The flood", "7:64", "10:73", "11:40-44", "25:37", "26:119-122", "29:14-15", "37:76-82", "54:11-17"],
+  ["He asks about his son", "11:45-47"],
+  ["He leaves the ship in peace", "11:48-49"],
+  ["His wife", "66:10"],
+]
+
+[[prophet]]
+id = "hud"
+name = "Hud"
+arabic = "هود"
+lemmas = ["هُود"]
+not_named = ["2:111", "2:135", "2:140"] # here the same word means Jews
+hadith = '''(?:people|nation) of 'Ad\b|the Ad nation'''
+hadith_note = "These hadiths speak of his people, Ad. None in these two books names him."
+events = [
+  ["He calls the people of Ad", "7:65-71", "11:50-57", "26:123-138", "46:21-23"],
+  ["The wind that destroyed them", "7:72", "11:58-60", "26:139-140", "41:15-16", "46:24-26", "51:41-42", "54:18-21", "69:6-8", "89:6-8"],
+]
+
+[[prophet]]
+id = "salih"
+name = "Salih"
+arabic = "صالح"
+lemmas = ["صالِح"]
+hadith = 'Thamu[dt]\b'
+also = ["bukhari 3377", "bukhari 3378", "bukhari 4419", "bukhari 4420", "bukhari 4702", "muslim 2981a"]
+hadith_note = "Most of these speak of his people, Thamud, who lived at al-Hijr."
+events = [
+  ["He calls the people of Thamud", "7:73-76", "11:61-63", "26:141-154", "27:45-47"],
+  ["The she-camel", "7:77", "11:64-65", "17:59", "26:155-157", "54:23-29", "91:11-14"],
+  ["Nine men plot to kill him", "27:48-50"],
+  ["How Thamud were destroyed", "7:78-79", "11:66-68", "15:80-84", "26:158-159", "27:51-53", "41:17-18", "51:43-45", "54:30-32", "69:4-5", "91:14-15"],
+]
+
+[[prophet]]
+id = "ibrahim"
+name = "Ibrahim"
+english = "Abraham"
+arabic = "إبراهيم"
+lemmas = ["إِبْراهِيم"]
+hadith = '\bAbraham\b'
+also = [
+  "bukhari 4797", "bukhari 4798", "bukhari 6358", "bukhari 6360", "muslim 151a", "muslim 164a", "muslim 166c",
+  "muslim 167", "muslim 168", "muslim 172", "muslim 193a", "muslim 193e", "muslim 194a", "muslim 194b", "muslim 195",
+  "muslim 202", "muslim 405", "muslim 406a", "muslim 407", "muslim 532", "muslim 820a", "muslim 1333a", "muslim 1333c",
+  "muslim 1333f", "muslim 1360a", "muslim 1361a", "muslim 1362", "muslim 1365a", "muslim 1373a", "muslim 1374a",
+  "muslim 1374e", "muslim 2369a", "muslim 2370", "muslim 2371", "muslim 2378", "muslim 2439a", "muslim 2439b",
+  "muslim 2860b",
+]
+events = [
+  ["The star, the moon and the sun", "6:75-83"],
+  ["He speaks to his father and people", "6:74", "9:114", "19:41-48", "26:69-89", "29:16-18", "43:26-28"],
+  ["He breaks the idols", "21:51-67", "37:83-96"],
+  ["Saved from the fire", "21:68-71", "29:24-26", "37:97-99"],
+  ["The debate with the king", "2:258"],
+  ["The four birds", "2:260"],
+  ["He settles his family by the House", "14:35-41"],
+  ["The dream and the sacrifice", "37:100-111"],
+  ["The guests, and news of a son", "11:69-76", "15:51-60", "29:31-32", "37:112-113", "51:24-34"],
+  ["He builds the Kaaba", "2:125-129", "3:96-97", "22:26-29"],
+  ["Tested, and made a leader", "2:124"],
+  ["His way, and his advice to his sons", "2:130-133", "3:65-68", "16:120-123", "60:4-6"],
+]
+
+[[prophet]]
+id = "lut"
+name = "Lut"
+english = "Lot"
+arabic = "لوط"
+lemmas = ["لُوط"]
+hadith = '\bLot\b'
+events = [
+  ["He believes Ibrahim and leaves with him", "21:71", "29:26"],
+  ["He warns his people", "7:80-82", "26:160-169", "27:54-56", "29:28-30"],
+  ["The angels come as guests", "11:77-81", "15:61-72", "29:33-34"],
+  ["The town is destroyed", "7:83-84", "11:82-83", "15:73-77", "21:74-75", "26:170-175", "27:57-58", "29:35", "37:133-138", "51:35-37", "54:33-39"],
+  ["His wife", "66:10"],
+]
+
+[[prophet]]
+id = "ismail"
+name = "Ismail"
+english = "Ishmael"
+arabic = "إسماعيل"
+lemmas = ["إِسْماعِيل"]
+hadith = '\bIshmael\b'
+also = ["bukhari 2899", "muslim 2276"]
+events = [
+  ["Settled by the House", "14:37-39"],
+  ["The sacrifice (these verses do not name the son)", "37:100-111"],
+  ["He builds the Kaaba with his father", "2:125-129"],
+  ["True to his promise", "19:54-55"],
+  ["Among the patient and the best", "21:85-86", "38:48"],
+]
+
+[[prophet]]
+id = "ishaq"
+name = "Ishaq"
+english = "Isaac"
+arabic = "إسحاق"
+lemmas = ["إِسْحاق"]
+hadith = '\bIsaac\b'
+events = [
+  ["The good news of his birth", "11:69-73", "37:112-113", "51:28-30"],
+  ["A gift to Ibrahim", "19:49-50", "21:72-73", "29:27"],
+  ["Strong and far-sighted servants", "38:45-47"],
+]
+
+[[prophet]]
+id = "yaqub"
+name = "Yaqub"
+english = "Jacob"
+arabic = "يعقوب"
+lemmas = ["يَعْقُوب"]
+hadith = '\bJacob\b'
+events = [
+  ["A gift to Ibrahim", "11:71", "19:49-50", "21:72-73", "29:27"],
+  ["He hears Yusuf's dream, then loses him", "12:4-18"],
+  ["He sends his sons to Egypt", "12:63-68"],
+  ["His patience and grief", "12:83-87"],
+  ["His sight returns, and he meets Yusuf", "12:93-100"],
+  ["What he forbade himself", "3:93"],
+  ["His last advice to his sons", "2:132-133"],
+  ["Strong and far-sighted servants", "38:45-47"],
+]
+
+[[prophet]]
+id = "yusuf"
+name = "Yusuf"
+english = "Joseph"
+arabic = "يوسف"
+lemmas = ["يُوسُف"]
+hadith = '\bJoseph\b'
+also = ["muslim 151a", "muslim 162a", "muslim 418e", "muslim 418f", "muslim 420", "muslim 2378", "muslim 2798a", "muslim 2798b"]
+events = [
+  ["His dream", "12:4-6"],
+  ["His brothers put him in the well", "12:7-18"],
+  ["Sold in Egypt", "12:19-22"],
+  ["The governor's wife", "12:23-35"],
+  ["In prison", "12:36-42"],
+  ["The king's dream", "12:43-49"],
+  ["His name is cleared", "12:50-53"],
+  ["In charge of the storehouses", "12:54-57"],
+  ["His brothers come for food", "12:58-68"],
+  ["He keeps his brother with him", "12:69-87"],
+  ["He tells them who he is", "12:88-93"],
+  ["The family is reunited", "12:94-101"],
+  ["The lesson of the story", "12:102-111"],
+  ["Remembered in Egypt", "40:34"],
+]
+
+[[prophet]]
+id = "ayyub"
+name = "Ayyub"
+english = "Job"
+arabic = "أيوب"
+lemmas = ["أَيُّوب"]
+hadith = '\bJob\b'
+events = [["His illness, prayer and cure", "21:83-84", "38:41-44"]]
+
+[[prophet]]
+id = "shuayb"
+name = "Shuayb"
+arabic = "شعيب"
+lemmas = ["شُعَيْب"]
+events = [
+  ["He calls Madyan to honest trade", "7:85-87", "11:84-90", "26:176-184", "29:36"],
+  ["They reject him", "7:88-90", "11:91-93", "26:185-188"],
+  ["How they were destroyed", "7:91-93", "11:94-95", "15:78-79", "26:189-191", "29:37"],
+]
+
+[[prophet]]
+id = "musa"
+name = "Musa"
+english = "Moses"
+arabic = "موسى"
+lemmas = ["مُوسَى"]
+hadith = '\bMoses\b|\bAl-Khadir\b|\bKhadir\b(?! \(Allah)'
+also = ["muslim 160a", "muslim 165a"]
+events = [
+  ["Placed in the river as a baby", "20:37-40", "28:3-13"],
+  ["He kills a man and flees", "28:14-21"],
+  ["Midian, and his marriage", "28:22-28"],
+  ["The fire, and his mission", "19:51-53", "20:9-36", "27:7-12", "28:29-35", "79:15-19"],
+  ["Before Pharaoh", "7:103-108", "10:75-78", "17:101-102", "20:42-55", "26:10-33", "28:36-39", "43:46-54", "51:38-39", "79:20-26"],
+  ["The magicians", "7:109-126", "10:79-82", "20:56-76", "26:34-51"],
+  ["The believer in Pharaoh's family", "40:23-46"],
+  ["The signs sent on Egypt", "7:127-135"],
+  ["His people pray, and he prays against Pharaoh", "10:83-89"],
+  ["The sea is parted", "2:49-50", "7:136-137", "10:90-92", "20:77-79", "26:52-68", "28:40-42", "44:17-33"],
+  ["His people ask for an idol", "7:138-141"],
+  ["Forty nights, and the tablets", "7:142-147"],
+  ["The calf", "2:51-54", "7:148-156", "20:83-98"],
+  ["Food from heaven, and twelve springs", "2:55-61", "7:160-162", "20:80-82"],
+  ["The cow", "2:67-73"],
+  ["They refuse to enter the land", "5:20-26"],
+  ["The journey with the servant of Allah", "18:60-82"],
+  ["Qarun and his treasure", "28:76-82"],
+]
+
+[[prophet]]
+id = "harun"
+name = "Harun"
+english = "Aaron"
+arabic = "هارون"
+lemmas = ["هارُون"]
+hadith = '\bAaron\b'
+events = [
+  ["Musa asks for his help", "19:53", "20:29-36", "26:12-15", "28:34-35"],
+  ["Sent with Musa to Pharaoh", "10:75", "20:42-48", "23:45-48", "25:35-36"],
+  ["Left in charge, and the calf", "7:142", "7:150-151", "20:90-94"],
+  ["Peace upon Musa and Harun", "37:114-122"],
+]
+
+[[prophet]]
+id = "dhulkifl"
+name = "Dhul-Kifl"
+arabic = "ذو الكفل"
+named = ["21:85", "38:48"]
+events = [["Among the patient and the best", "21:85-86", "38:48"]]
+
+[[prophet]]
+id = "dawud"
+name = "Dawud"
+english = "David"
+arabic = "داود"
+lemmas = ["داوُد"]
+hadith = '\b(?=David)(?<!Abu )(?<!Abi )\bDavid\b'
+events = [
+  ["He defeats Goliath", "2:246-251"],
+  ["Mountains, birds and iron", "21:79-80", "34:10-11", "38:17-20"],
+  ["The two who came to him with a dispute", "38:21-26"],
+  ["The judgement about the field", "21:78-79"],
+]
+
+[[prophet]]
+id = "sulayman"
+name = "Sulayman"
+english = "Solomon"
+arabic = "سليمان"
+lemmas = ["سُلَيْمان"]
+hadith = '\bSolomon\b'
+also = ["muslim 541a", "muslim 542", "muslim 1654a", "muslim 1654b", "muslim 1654d", "muslim 1654e", "muslim 1720a"]
+events = [
+  ["The judgement about the field", "21:78-79"],
+  ["The valley of the ants", "27:15-19"],
+  ["The hoopoe and the Queen of Sheba", "27:20-44"],
+  ["The horses, and his trial", "38:30-35"],
+  ["The wind and the jinn serve him", "21:81-82", "34:12-13", "38:36-40"],
+  ["He never practised magic", "2:102"],
+  ["His death", "34:14"],
+]
+
+[[prophet]]
+id = "ilyas"
+name = "Ilyas"
+english = "Elias"
+arabic = "إلياس"
+lemmas = ["إِلْياس"]
+events = [["He calls his people away from Baal", "37:123-132"], ["Among the righteous", "6:85"]]
+
+[[prophet]]
+id = "alyasa"
+name = "Al-Yasa"
+english = "Elisha"
+arabic = "اليسع"
+lemmas = ["الْيَسَع"]
+events = [["Among the best", "6:86", "38:48"]]
+
+[[prophet]]
+id = "yunus"
+name = "Yunus"
+english = "Jonah"
+arabic = "يونس"
+lemmas = ["يُونُس"]
+hadith = '\bJonah\b|\bYunus (?:bin|b\.|son of) Matta'
+also = ["muslim 166b"]
+events = [
+  ["The ship and the fish", "21:87-88", "37:139-148", "68:48-50"],
+  ["His people believe", "10:98"],
+]
+
+[[prophet]]
+id = "zakariya"
+name = "Zakariya"
+english = "Zechariah"
+arabic = "زكريا"
+lemmas = ["زَكَرِيّا"]
+also = ["muslim 2379"]
+events = [
+  ["He cares for Maryam", "3:37", "3:44"],
+  ["He prays for a child", "3:38-41", "19:2-11", "21:89-90"],
+]
+
+[[prophet]]
+id = "yahya"
+name = "Yahya"
+english = "John"
+arabic = "يحيى"
+lemmas = ["يَحْيَى"]
+hadith = '\bJohn\b'
+also = ["muslim 162a", "muslim 164a"]
+events = [
+  ["The good news of his birth", "3:39", "19:7", "21:90"],
+  ["Wise as a child, and peace upon him", "19:12-15"],
+]
+
+[[prophet]]
+id = "isa"
+name = "Isa"
+english = "Jesus"
+arabic = "عيسى"
+lemmas = ["عِيسَى"]
+hadith = '\bJesus\b|\bson of Mary\b|\bMary\b(?! are)|\bMessiah, son of'
+also = ["muslim 162a", "muslim 2135", "muslim 2860b"]
+hadith_note = "Includes hadiths about his mother, Maryam."
+events = [
+  ["His mother Maryam", "3:35-37", "3:42-44"],
+  ["The angel brings good news", "3:45-47", "19:16-21", "21:91", "66:12"],
+  ["His birth, and speaking in the cradle", "19:22-34", "23:50"],
+  ["His miracles and message", "3:48-51", "5:110", "43:63-65"],
+  ["The disciples", "3:52-53", "5:111", "61:14"],
+  ["The table from heaven", "5:112-115"],
+  ["Not killed, but raised up", "3:54-55", "4:156-159"],
+  ["He gives good news of Ahmad", "61:6"],
+  ["A servant and messenger of Allah", "3:59", "4:171-172", "5:72-75", "19:35-37", "43:57-61"],
+  ["What he will say on the Last Day", "5:116-118"],
+]
+
+[[prophet]]
+id = "muhammad"
+name = "Muhammad"
+arabic = "محمد"
+lemmas = ["مُحَمَّد", "أَحْمَد"]
+books = [["bukhari", "Revelation"], ["bukhari", "Virtues and Merits of the Prophet (pbuh) and his Companions"]]
+hadith_note = "Nearly every hadith is about him. These are Bukhari's chapters on the revelation and on his virtues."
+events = [
+  ["Foretold by earlier prophets", "2:129", "7:157", "61:6"],
+  ["The first revelation", "53:1-12", "96:1-5"],
+  ["Told to rise and warn", "26:214-216", "73:1-10", "74:1-7"],
+  ["Comforted by his Lord", "93:1-11", "94:1-8"],
+  ["The night journey", "17:1", "53:13-18"],
+  ["The jinn listen to the Quran", "46:29-32", "72:1-2"],
+  ["The plot, the cave and the migration", "8:30", "9:40"],
+  ["Badr", "3:123-127", "8:5-12", "8:41-44"],
+  ["Uhud", "3:121-122", "3:144", "3:152-155"],
+  ["The trench", "33:9-27"],
+  ["Hudaybiyah", "48:1-3", "48:18-27"],
+  ["Hunayn", "9:25-27"],
+  ["Victory", "110:1-3"],
+  ["His character", "3:159", "9:128", "21:107", "33:21", "68:4"],
+  ["Messenger to all, and the last prophet", "7:158", "33:40"],
+]
