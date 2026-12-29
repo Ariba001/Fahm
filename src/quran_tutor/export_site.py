@@ -6,6 +6,7 @@ rest from its owners. Run with: uv run python -m quran_tutor.export_site
 """
 
 import json
+import re
 import shutil
 from collections import defaultdict
 from functools import lru_cache
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from . import adhkar, lessons, meanings, prophets, symbols
+from . import adhkar, lessons, meanings, prophets, reflect, symbols
 from .api import opening, surahs
 from .db import DATA_DIR, Hadith, Session, Verse, Word, WordMeaning
 from .grammar import describe
@@ -25,6 +26,7 @@ from .words import meaning_key
 HERE = Path(__file__).parent
 OUT = HERE.parents[1] / "docs"
 EXAMPLES = 5
+FILES = ("app.js", "books.js", "deck.js", "namaz.js", "names.js", "recite.js", "reflect.js", "tutor.js", "style.css")
 # Where the browser asks for verses: the address of backend/ on Cloudflare.
 CONTENT_API = "https://fahm.mmargus.workers.dev"
 
@@ -153,6 +155,14 @@ def hadiths():
     return found, list(books)
 
 
+def chosen_hadiths():
+    """The hadiths of the Reflect page: collection, number in the source's files, printed number, book"""
+    keys = hadith_keys()
+    with Session() as db:
+        found = [db.get(Hadith, i) for i in reflect.hadith_ids()]
+    return [[h.collection, keys[h.collection, h.number, h.english], h.number, h.book] for h in found]
+
+
 def info(kinds):
     return {
         "surahs": surahs(),
@@ -168,6 +178,11 @@ def info(kinds):
     }
 
 
+INFO = (
+    '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M24 22v11M24 15v.5"/></svg>'
+)
+
+
 def page():
     html = (HERE / "web" / "index.html").read_text("utf-8")
     for old, new in {
@@ -176,12 +191,22 @@ def page():
         '  <link rel="stylesheet" href="style.css">':
             '  <link rel="stylesheet" href="style.css">\n'
             f'  <meta name="content-api" content="{CONTENT_API}">',
-        '<a href="#/ask" id="go-ask">Ask</a>': '<a href="#/ask" id="go-ask">Ask</a><a href="about.html">About</a>',
+        "Ask</a>\n      </div>": f'Ask</a>\n        <a href="about.html">{INFO}About</a>\n      </div>',
         "<body>": '<body class="site">',
     }.items():
         assert html.count(old) == 1, old
         html = html.replace(old, new)
     return html
+
+
+def about():
+    """The About page, with the navigation of the app."""
+    nav = re.search(r'<nav class="pages".*?</nav>', page(), re.S)[0]
+    nav = re.sub(r' id="go-\w+"', "", nav).replace('href="#/', 'href="./#/')
+    nav = nav.replace('href="about.html"', 'href="about.html" aria-current')
+    html = (HERE / "site" / "about.html").read_text("utf-8")
+    assert html.count("<!-- pages -->") == 1
+    return html.replace("<!-- pages -->", nav)
 
 
 def main():
@@ -204,16 +229,19 @@ def main():
     for number in range(1, 31):
         write(f"juz/{number}", numbered(w for verse in lessons.juz(number).values() for w in verse))
     write("adhkar", adhkar.collection())
+    write("reflect", reflect.references())
+    write("reflect_hadiths", chosen_hadiths())
     write("opening", opening())
     write("prophets", {p: prophets.details(p) for p in prophets.PROPHETS})
     found, books = hadiths()
     write("hadiths", found)
     write("hadith_books", books)
-    for name in ("app.js", "books.js", "namaz.js", "names.js", "tutor.js", "recite.js", "style.css"):
+    for name in FILES:
         shutil.copy(HERE / "web" / name, OUT / name)
     for source in (HERE / "site").iterdir():
         shutil.copy(source, OUT / source.name)
     (OUT / "index.html").write_text(page(), "utf-8")
+    (OUT / "about.html").write_text(about(), "utf-8")
     (OUT / ".nojekyll").touch()
     size = sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file())
     print(f"Built {OUT}, {size / 1e6:.1f} MB")

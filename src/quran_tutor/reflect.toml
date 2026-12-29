@@ -1,0 +1,48 @@
+# The Reflect page: short texts to slide through. Only references are kept here.
+# All text comes from the database, so nothing is quoted from memory.
+# Every one was read in full before it was added: it must be clear, and gentle, when it stands alone.
+
+verses = [
+  "2:152", "2:153", "2:155-156", "2:186", "2:261", "3:31", "3:133-134", "3:139", "3:200", "4:110",
+  "6:59", "9:51", "11:114-115", "13:28", "14:7", "15:49", "16:97", "16:128", "17:23-24", "25:63",
+  "25:70", "29:69", "30:21", "33:41-42", "39:10", "39:53", "41:34-35", "42:19", "47:7", "49:10",
+  "50:16", "53:39-41", "55:60", "59:18", "59:22", "64:11", "65:3", "67:2", "87:14-17", "89:27-30",
+  "93:3-5", "94:5-8", "99:7-8", "103:1-3",
+]
+
+bukhari = [
+  "13", "39", "1145", "2442", "5027", "5641", "5645", "6011", "6018", "6021", "6065", "6094", "6114",
+  "6309", "6405", "6406", "6407", "6412", "6424", "6464", "6490", "7376", "7405", "7554",
+]
+muslim = [
+  "482", "1631", "2553a", "2588", "2593", "2626", "2664", "2674", "2702b", "2734a", "2963c", "2999",
+]
+
+# surah:verse:word
+words = [
+  "2:153:5", "2:153:6", "2:2:6", "3:159:2", "3:159:24", "13:28:8", "13:28:11", "2:186:6", "2:186:8", "24:35:2",
+  "48:4:4", "48:4:9", "87:14:2", "25:63:7", "2:201:8", "2:222:25", "94:5:4", "30:21:13", "12:18:12", "103:3:7",
+]
+
+# What happened, the verses that tell its heart, and the prophet whose page tells the rest.
+stories = [
+  ["Adam asks for forgiveness", "7:23", "adam"],
+  ["Nuh’s ship among the waves", "11:41-42", "nuh"],
+  ["Ibrahim and the fire", "21:68-70", "ibrahim"],
+  ["Ibrahim leaves his family in the valley", "14:37", "ibrahim"],
+  ["Ibrahim and his son", "37:102-105", "ibrahim"],
+  ["Yaqub does not lose hope", "12:86-87", "yaqub"],
+  ["Yusuf is found by his brothers", "12:90", "yusuf"],
+  ["Yusuf forgives his brothers", "12:92", "yusuf"],
+  ["Ayyub calls to his Lord", "21:83-84", "ayyub"],
+  ["The mother of Musa", "28:7", "musa"],
+  ["Musa, alone in Madyan", "28:24", "musa"],
+  ["Musa before he goes to Pharaoh", "20:25-28", "musa"],
+  ["Musa at the sea", "26:61-63", "musa"],
+  ["Sulayman and the ant", "27:18-19", "sulayman"],
+  ["Yunus in the whale", "21:87-88", "yunus"],
+  ["Zakariya’s quiet prayer", "19:3-4", "zakariya"],
+  ["Zakariya’s prayer is answered", "21:89-90", "zakariya"],
+  ["Maryam under the palm tree", "19:23-26", "isa"],
+  ["The orphan whom Allah sheltered", "93:6-8", "muhammad"],
+]

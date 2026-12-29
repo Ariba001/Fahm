@@ -1,7 +1,9 @@
 import { aboutHtml, aboutTitle, mountReciter } from './recite.js';
 import { booksHtml } from './books.js';
+import { cardOnTop, dragCards, showCard, turnCard } from './deck.js';
 import { namesHtml, nasheedButton, nasheedHtml } from './names.js';
 import { namazGroups, namazHtml } from './namaz.js';
+import { createReflect } from './reflect.js';
 import { createTutor } from './tutor.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -33,6 +35,12 @@ const arabic = (parts) => parts
   .join('');
 const arabicNumber = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 
+/* ---------- Navigation ---------- */
+
+$('#more-pages').addEventListener('click', (event) => {
+  if (event.target.closest('a')) $('#more-pages').hidePopover?.();
+});
+
 /* ---------- Settings ---------- */
 
 function applySettings() {
@@ -46,23 +54,23 @@ function applySettings() {
   }
 }
 
-/* ---------- Home page: a closed mushaf that opens onto the surahs ---------- */
+/* ---------- Home page: a closed mushaf that opens onto the Reflect page ---------- */
 
 const pageHtml = (surah, verses, bismillah) => `
   <span class="sheet"><span class="cartouche ar" lang="ar">${esc(surah.arabic)}</span>
     <span class="lines ar" lang="ar">${bismillah ? `<span class="first">${esc(bismillah)}</span>` : ''}
       ${verses.map((text, i) => `${esc(text)} <span class="no">﴿${arabicNumber(i + 1)}﴾</span>`).join(' ')}</span></span>`;
 
-// Line drawings for the doorways, 48 by 48.
+// Their line drawings, 48 by 48, are those of the navigation in index.html.
 const SECTIONS = [
-  ['surahs', 'Surahs', 'Read word by word', '<path d="M24 15c-5-4-11-5-18-4v22c7-1 13 0 18 4 5-4 11-5 18-4V11c-7-1-13 0-18 4zv22M11 18c3 0 6 .6 8 2M11 25c3 0 6 .6 8 2M37 18c-3 0-6 .6-8 2M37 25c-3 0-6 .6-8 2"/>'],
-  ['learn', 'Learn', 'Short daily lessons', '<path d="M24 3v5M18 13c0-3 2.5-5 6-5s6 2 6 5M15 13h18l3 8-4 17H16l-4-17zM12 21h24M18 43h12M20 38l-2 5M28 38l2 5"/><path d="M24 34c-3 0-4-2-4-4 0-3 4-4 4-7 0 3 4 4 4 7 0 2-1 4-4 4z"/>'],
-  ['prophets', 'Prophets', 'Their stories', '<path d="M24 4l2.5 7.5L34 14l-7.5 2.5L24 24l-2.5-7.5L14 14l7.5-2.5zM3 40c7-1 10-10 17-10s9 6 14 6 7-3 11-3M11 43c8 0 12-3 18-3s9 2 14 2M9 8v4M7 10h4M39 22v4M37 24h4"/>'],
-  ['adhkar', 'Adhkar', 'Daily duas', '<circle cx="24.0" cy="7.0" r="2.3"/><circle cx="30.0" cy="8.6" r="2.3"/><circle cx="34.4" cy="13.0" r="2.3"/><circle cx="36.0" cy="19.0" r="2.3"/><circle cx="34.4" cy="25.0" r="2.3"/><circle cx="30.0" cy="29.4" r="2.3"/><circle cx="24.0" cy="31.0" r="2.3"/><circle cx="18.0" cy="29.4" r="2.3"/><circle cx="13.6" cy="25.0" r="2.3"/><circle cx="12.0" cy="19.0" r="2.3"/><circle cx="13.6" cy="13.0" r="2.3"/><circle cx="18.0" cy="8.6" r="2.3"/><path d="M24 33.5v4M21 37.5h6l1.5 8h-9zM24 40v5"/>'],
-  ['namaz', 'Namaz', 'How to pray', '<path d="M11 7h26v34H11zM15 37V21c0-5 5-7 9-11 4 4 9 6 9 11v16zM24 17v4M21.5 24a2.5 2.5 0 0 1 5 0v5h-5zM13 41v4M18.5 41v4M24 41v4M29.5 41v4M35 41v4M13 7V3M18.5 7V3M24 7V3M29.5 7V3M35 7V3"/>'],
-  ['names', 'Names', 'The names of Allah', '<path d="M24 4l5.9 5.9h8.2v8.2L44 24l-5.9 5.9v8.2h-8.2L24 44l-5.9-5.9H9.9v-8.2L4 24l5.9-5.9V9.9h8.2z"/><circle cx="24" cy="24" r="9"/><path d="M24 18l1.7 4.3L30 24l-4.3 1.7L24 30l-1.7-4.3L18 24l4.3-1.7z"/>'],
-  ['books', 'Books', 'Read the sources', '<path d="M7 9h9v32H7zM16 5h9v36h-9zM27.5 11l8.7-2.3 8 30-8.7 2.3zM7 15h9M7 35h9M16 12h9M16 34h9M29 16.8l8.7-2.3M33.8 34.7l8.7-2.3"/>'],
-  ['ask', 'Ask', 'Answers with sources', '<path d="M40 5C27 7 17 17 14 31l3 3C31 31 40 19 40 5zM14 31L7 41M17 34c5-9 10-15 16-21M6 44h27"/>'],
+  ['surahs', 'Surahs', 'Read word by word'],
+  ['learn', 'Learn', 'Short daily lessons'],
+  ['adhkar', 'Adhkar', 'Daily duas'],
+  ['prophets', 'Prophets', 'Their stories'],
+  ['namaz', 'Namaz', 'How to pray'],
+  ['names', 'Names', 'The names of Allah'],
+  ['books', 'Books', 'Read the sources'],
+  ['ask', 'Ask', 'Answers with sources'],
 ];
 const SHAMSA = `<svg viewBox="-50 -50 100 100" fill="none" stroke="currentColor">
   ${[0, 22.5, 45, 67.5].map((turn) => `<rect x="-31" y="-31" width="62" height="62" transform="rotate(${turn})" stroke-width="1.1"/>`).join('')}
@@ -77,7 +85,7 @@ async function showHome() {
   $('.book')?.classList.remove('open');
   if (page.innerHTML) return;
   page.innerHTML = `
-    <a class="book" href="#/surahs" aria-label="Open the surahs">
+    <a class="book" href="#/reflect" aria-label="Open the book to reflect">
       <span class="leaf left"></span>
       <span class="turning">
         <span class="cover">${SHAMSA}</span>
@@ -86,11 +94,11 @@ async function showHome() {
     </a>
     <h1>Fahm <span class="ar" lang="ar">فهم</span></h1>
     <p class="motto">Understand the Quran, word by word</p>
-    <ul class="doors">${SECTIONS.map(([id, name, about, drawing]) => `
+    <ul class="doors">${SECTIONS.map(([id, name, about]) => `
       <li class="to-${id}"><a href="#/${id}">
         <svg class="arch" viewBox="0 0 100 140" aria-hidden="true">
           <path class="wall" d="${ARCH}"/><path class="line" d="${ARCH}" transform="translate(8 11.5) scale(.84)"/>
-          <g class="drawing" transform="translate(22 58) scale(1.16)">${drawing}</g></svg>
+          <g class="drawing" transform="translate(22 58) scale(1.16)">${$(`.pages a[href="#/${id}"] svg`).innerHTML}</g></svg>
         <b>${name}</b><small>${about}</small></a></li>`).join('')}</ul>`;
   const pages = await get('/api/opening').catch(() => null); // seen while the book opens
   if (!pages) return;
@@ -104,7 +112,7 @@ $('#home').addEventListener('click', (event) => {
   event.preventDefault();
   if (book.classList.contains('open')) return;
   book.classList.add('open');
-  setTimeout(() => { if (book.classList.contains('open') && !$('#home').hidden) location.hash = '#/surahs'; }, 1700);
+  setTimeout(() => { if (book.classList.contains('open') && !$('#home').hidden) location.hash = '#/reflect'; }, 1700);
 });
 
 /* ---------- Surahs page ---------- */
@@ -237,6 +245,7 @@ async function route() {
   const isProphets = location.hash.startsWith('#/prophets');
   const isLearn = location.hash === '#/learn';
   const isAdhkar = location.hash === '#/adhkar';
+  const isReflect = location.hash === '#/reflect';
   const isNamaz = location.hash === '#/namaz';
   const isBooks = location.hash === '#/books';
   const isNames = location.hash === '#/names';
@@ -246,16 +255,21 @@ async function route() {
   document.body.classList.toggle('prophets', isProphets);
   document.body.classList.toggle('learning', isLearn);
   document.body.classList.toggle('adhkar', isAdhkar);
+  document.body.classList.toggle('reflect-page', isReflect);
   document.body.classList.toggle('namaz-page', isNamaz);
   document.body.classList.toggle('books', isBooks);
   document.body.classList.toggle('names-page', isNames);
   document.body.classList.toggle('home', isHome);
   $('#home').hidden = !isHome;
+  $('#go-home').toggleAttribute('aria-current', isHome);
   document.body.classList.toggle('choosing', isIndex);
   $('#index').hidden = !isIndex;
   if (isAdhkar && $('#adhkar').hidden) scrollTo(0, 0); // a change of language keeps the place
   $('#adhkar').hidden = !isAdhkar;
   $('#go-adhkar').toggleAttribute('aria-current', isAdhkar);
+  $('#reflect').hidden = !isReflect;
+  $('#go-reflect').toggleAttribute('aria-current', isReflect);
+  reflect.close();
   if (isNamaz && $('#namaz').hidden) scrollTo(0, 0);
   $('#namaz').hidden = !isNamaz;
   $('#go-namaz').toggleAttribute('aria-current', isNamaz);
@@ -272,7 +286,7 @@ async function route() {
   $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
   $('#go-prophets').toggleAttribute('aria-current', isProphets);
-  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isNamaz && !isBooks && !isNames && !isHome);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isReflect && !isNamaz && !isBooks && !isNames && !isHome);
   if (isHome) {
     stop();
     scrollTo(0, 0);
@@ -295,6 +309,12 @@ async function route() {
   if (isAdhkar) {
     stop();
     return showAdhkar();
+  }
+  if (isReflect) {
+    stop();
+    scrollTo(0, 0);
+    document.title = 'Reflect · Fahm';
+    return reflect.open();
   }
   if (isNamaz) {
     stop();
@@ -693,11 +713,11 @@ function duaHtml(dua, lang) {
    and a bead leads to its own. */
 const beaded = () => [$('#adhkar'), $('#namaz')].find((page) => !page.hidden && $('.beads', page));
 
-function beadsHtml(groups, label) {
+function beadsHtml(groups, label, name = '<p aria-hidden="true"></p>') {
   return `<nav class="beads" aria-label="${label}">
     <div class="string">${groups.map((g) => `<div class="strand"><small>${esc(g.title)}</small><div>${g.duas.map((d) =>
       `<button data-bead="${d.number}" aria-label="${d.number}. ${esc(d.title)}"><span>${d.number}</span></button>`).join('')}</div></div>`).join('')}</div>
-    <p aria-hidden="true"></p></nav>`;
+    ${name}</nav>`;
 }
 
 function nameBead(bead) {
@@ -710,9 +730,11 @@ function followBeads() {
   const nav = $('.beads', page);
   const line = nav.getBoundingClientRect().bottom + 40;
   const duas = [...page.querySelectorAll('.dua')];
+  const deck = $('.deck', page);
   const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  const at = atEnd ? duas.length - 1 : Math.max(0, duas.findLastIndex((dua) => dua.getBoundingClientRect().top <= line));
+  const at = deck ? cardOnTop(deck) : atEnd ? duas.length - 1 : Math.max(0, duas.findLastIndex((dua) => dua.getBoundingClientRect().top <= line));
   const beads = [...nav.querySelectorAll('[data-bead]')];
+  if (deck) deck.style.height = `${duas[at].offsetHeight}px`; // the cards differ a lot in length
   if (beads[at].hasAttribute('aria-current')) return;
   beads.forEach((bead, i) => {
     bead.classList.toggle('passed', i < at);
@@ -720,6 +742,13 @@ function followBeads() {
     duas[i].classList.toggle('current', i === at);
   });
   nameBead(beads[at]);
+  if (deck) {
+    $('[data-step="-1"]', nav).disabled = at === 0;
+    $('[data-step="1"]', nav).disabled = at === duas.length - 1;
+    // After a long card, the next one starts at its top.
+    const above = nav.getBoundingClientRect().bottom - deck.getBoundingClientRect().top;
+    if (above > 0) scrollBy(0, -above - 16);
+  }
   const string = $('.string', page);
   const middle = (element) => { const box = element.getBoundingClientRect(); return box.left + box.width / 2; };
   string.scrollTo({ left: string.scrollLeft + middle(beads[at]) - middle(string) });
@@ -728,8 +757,12 @@ function followBeads() {
 addEventListener('scroll', followBeads, { passive: true });
 addEventListener('resize', followBeads);
 for (const page of [$('#adhkar'), $('#namaz')]) page.addEventListener('click', (event) => {
+  const step = event.target.closest('[data-step]');
+  if (step) return turnCard($('.deck', page), Number(step.dataset.step));
   const bead = event.target.closest('[data-bead]');
   if (!bead) return;
+  const deck = $('.deck', page);
+  if (deck) return showCard(deck, bead.dataset.bead - 1);
   const dua = page.querySelectorAll('.dua')[bead.dataset.bead - 1];
   dua.focus({ preventScroll: true });
   dua.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -743,8 +776,22 @@ for (const type of ['mouseover', 'focusin', 'mouseout', 'focusout']) {
   });
 }
 
+addEventListener('keydown', (event) => {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!by || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  const deck = $('main:not([hidden]) .deck');
+  if (!deck || event.target.closest?.('input, select, textarea, dialog')) return;
+  event.preventDefault();
+  turnCard(deck, by);
+});
+for (const page of [$('#adhkar'), $('#reflect')]) dragCards(page);
+
+$('#adhkar').addEventListener('scroll', followBeads, { capture: true, passive: true });
+const cardSizes = new ResizeObserver(followBeads); // the height changes when the fonts arrive
+
 async function showAdhkar() {
   const page = $('#adhkar');
+  const place = Number($('.beads [aria-current]', page)?.dataset.bead ?? 1) - 1; // kept when the language changes
   document.title = 'Adhkar · Fahm';
   let groups;
   try { groups = await get('/api/adhkar'); } catch {
@@ -755,16 +802,30 @@ async function showAdhkar() {
   page.innerHTML = `
     <h1>Adhkar</h1>
     <p class="note">Duas and azkar in Arabic and Roman letters, with their meaning in English, Urdu or Hindi. You can learn any of them word by word on the <a href="#/learn">Learn page</a>.</p>
-    ${beadsHtml(groups, 'Jump to a dua')}
-    ${groups.map((g) => `<h2>${esc(g.title)}</h2>${g.duas.map((d) => duaHtml(d, lang)).join('')}`).join('')}
+    ${beadsHtml(groups, 'Jump to a dua', `<div class="turn">
+      <button data-step="-1" aria-label="Previous dua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <p aria-hidden="true"></p>
+      <button data-step="1" aria-label="Next dua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`)}
+    <section class="deck" aria-label="Duas">${groups.flatMap((g) => g.duas).map((d) => duaHtml(d, lang)).join('')}</section>
     <h2>About the sources</h2>
     <ul class="about-sources">
       <li>Sources with a link were compared with the Quran text, Bukhari or Muslim. The others have not been checked against the hadith collections, so confirm them with a scholar or on sunnah.com before sharing.</li>
       <li>A personal dua has no known hadith source. Do not attribute it to the Prophet ﷺ.</li>
       <li>Do not present a weak narration as an authentic saying of the Prophet ﷺ.</li>
     </ul>`;
+  const deck = $('.deck', page);
+  showCard(deck, place, false);
+  cardSizes.disconnect();
+  for (const card of deck.children) cardSizes.observe(card);
   followBeads();
 }
+
+/* ---------- Reflect page ---------- */
+
+const reflect = createReflect({
+  page: $('#reflect'), get, esc, arabic, arabicNumber, settings, audio,
+  save: () => localStorage.setItem('settings', JSON.stringify(settings)),
+});
 
 /* ---------- Learn page ---------- */
 

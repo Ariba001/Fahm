@@ -2,7 +2,7 @@
 <html lang="en" translate="no">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <title>Fahm: understand the Quran, word by word</title>
   <link rel="icon" href="data:,">
@@ -14,20 +14,35 @@
 <body>
   <header class="bar">
     <a class="brand" href="#/">Fahm</a>
-    <nav class="pages" aria-label="Pages"><a href="#/surahs" id="go-read">Surahs</a><a href="#/learn" id="go-learn">Learn</a><a href="#/prophets" id="go-prophets">Prophets</a><a href="#/adhkar" id="go-adhkar">Adhkar</a><a href="#/namaz" id="go-namaz">Namaz</a><a href="#/names" id="go-names">Names</a><a href="#/books" id="go-books">Books</a><a href="#/ask" id="go-ask">Ask</a></nav>
-    <nav class="tools">
+    <nav class="pages" aria-label="Pages">
+      <a href="#/" id="go-home"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 22L24 7l18 15M11 18v23h26V18M20 41V31c0-3 2-4 4-6 2 2 4 3 4 6v10"/></svg>Home</a>
+      <a href="#/reflect" id="go-reflect"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 9h22v30H13zM7 14v20M41 14v20M24 16l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>Reflect</a>
+      <a href="#/surahs" id="go-read"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 15c-5-4-11-5-18-4v22c7-1 13 0 18 4 5-4 11-5 18-4V11c-7-1-13 0-18 4zv22M11 18c3 0 6 .6 8 2M11 25c3 0 6 .6 8 2M37 18c-3 0-6 .6-8 2M37 25c-3 0-6 .6-8 2"/></svg>Surahs</a>
+      <a href="#/learn" id="go-learn"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3v5M18 13c0-3 2.5-5 6-5s6 2 6 5M15 13h18l3 8-4 17H16l-4-17zM12 21h24M18 43h12M20 38l-2 5M28 38l2 5"/><path d="M24 34c-3 0-4-2-4-4 0-3 4-4 4-7 0 3 4 4 4 7 0 2-1 4-4 4z"/></svg>Learn</a>
+      <a href="#/adhkar" id="go-adhkar"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24.0" cy="7.0" r="2.3"/><circle cx="30.0" cy="8.6" r="2.3"/><circle cx="34.4" cy="13.0" r="2.3"/><circle cx="36.0" cy="19.0" r="2.3"/><circle cx="34.4" cy="25.0" r="2.3"/><circle cx="30.0" cy="29.4" r="2.3"/><circle cx="24.0" cy="31.0" r="2.3"/><circle cx="18.0" cy="29.4" r="2.3"/><circle cx="13.6" cy="25.0" r="2.3"/><circle cx="12.0" cy="19.0" r="2.3"/><circle cx="13.6" cy="13.0" r="2.3"/><circle cx="18.0" cy="8.6" r="2.3"/><path d="M24 33.5v4M21 37.5h6l1.5 8h-9zM24 40v5"/></svg>Adhkar</a>
+      <button class="more" popovertarget="more-pages"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 8h12v12H8zM28 8h12v12H28zM8 28h12v12H8zM28 28h12v12H28z"/></svg>More</button>
+      <div id="more-pages" popover>
+        <a href="#/prophets" id="go-prophets"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l2.5 7.5L34 14l-7.5 2.5L24 24l-2.5-7.5L14 14l7.5-2.5zM3 40c7-1 10-10 17-10s9 6 14 6 7-3 11-3M11 43c8 0 12-3 18-3s9 2 14 2M9 8v4M7 10h4M39 22v4M37 24h4"/></svg>Prophets</a>
+        <a href="#/namaz" id="go-namaz"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M11 7h26v34H11zM15 37V21c0-5 5-7 9-11 4 4 9 6 9 11v16zM24 17v4M21.5 24a2.5 2.5 0 0 1 5 0v5h-5zM13 41v4M18.5 41v4M24 41v4M29.5 41v4M35 41v4M13 7V3M18.5 7V3M24 7V3M29.5 7V3M35 7V3"/></svg>Namaz</a>
+        <a href="#/names" id="go-names"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l5.9 5.9h8.2v8.2L44 24l-5.9 5.9v8.2h-8.2L24 44l-5.9-5.9H9.9v-8.2L4 24l5.9-5.9V9.9h8.2z"/><circle cx="24" cy="24" r="9"/><path d="M24 18l1.7 4.3L30 24l-4.3 1.7L24 30l-1.7-4.3L18 24l4.3-1.7z"/></svg>Names</a>
+        <a href="#/books" id="go-books"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 9h9v32H7zM16 5h9v36h-9zM27.5 11l8.7-2.3 8 30-8.7 2.3zM7 15h9M7 35h9M16 12h9M16 34h9M29 16.8l8.7-2.3M33.8 34.7l8.7-2.3"/></svg>Books</a>
+        <a href="#/ask" id="go-ask"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M40 5C27 7 17 17 14 31l3 3C31 31 40 19 40 5zM14 31L7 41M17 34c5-9 10-15 16-21M6 44h27"/></svg>Ask</a>
+      </div>
+    </nav>
+    <button class="open-tools" popovertarget="tools" aria-label="Settings"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 15h20M38 15h4M6 33h4M22 33h20"/><circle cx="32" cy="15" r="5.5"/><circle cx="16" cy="33" r="5.5"/></svg></button>
+    <div class="tools" id="tools" popover>
       <div class="segmented" id="mode" role="group" aria-label="View">
         <button data-value="words">Word by word</button>
         <button data-value="reading">Reading</button>
       </div>
       <label class="switch"><input type="checkbox" id="colours"> Tajweed</label>
-      <select id="lang" aria-label="Meaning language">
+      <label class="lang"><span>Meaning in</span> <select id="lang" aria-label="Meaning language">
         <option value="en">English</option>
         <option value="ur">اردو</option>
         <option value="hi">हिन्दी</option>
-      </select>
+      </select></label>
       <button id="open-signs" class="plain">Signs guide</button>
-    </nav>
+    </div>
   </header>
 
   <div class="layout">
@@ -41,6 +56,7 @@
     <main id="learn" tabindex="-1" hidden></main>
     <main id="prophets" tabindex="-1" hidden></main>
     <main id="adhkar" tabindex="-1" hidden></main>
+    <main id="reflect" tabindex="-1" hidden></main>
     <main id="namaz" tabindex="-1" hidden></main>
     <main id="names" tabindex="-1" hidden></main>
     <main id="books" tabindex="-1" hidden></main>

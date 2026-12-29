@@ -302,6 +302,14 @@ const routes = [
   [/^signs$/, () => info.signs],
   [/^recite$/, () => ({ available: false })],
   [/^adhkar$/, () => file('adhkar')],
+  [/^reflect$/, () => file('reflect')],
+  [/^reflect\/hadith\/(\d+)$/, async ([place], { lang }) => hadithCard(...(await file('reflect_hadiths'))[place], lang)],
+  [/^reflect\/word\/(\d+)$/, async ([place], { lang }) => {
+    const { surah: s, first: v, position } = (await file('reflect')).words[place];
+    const { parts, say, audio, meaning } = (await verseAt(s, v, lang)).words[position - 1];
+    const { root } = (await file(`quran/${s}`))[v - 1][position - 1];
+    return { parts, say, audio, meaning, root: root ? [...root].join(' ') : null };
+  }],
   [/^opening$/, () => file('opening')],
   [/^prophets$/, async () => Object.values(await file('prophets')).map(({ events, also_named, hadith_note, ...p }) => ({ ...p, events: events.length }))],
   [/^prophets\/([\w-]+)$/, async ([id]) => (await file('prophets'))[id]],

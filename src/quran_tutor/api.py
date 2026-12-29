@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from . import adhkar, lessons, meanings, prophets, recitation
+from . import adhkar, lessons, meanings, prophets, recitation, reflect
 from .chat_agent import ask, full_source
 from .db import DATA_DIR, DB_PATH, Base, Session, Surah, Translation, Verse, Word, WordMeaning, engine
 from .grammar import describe
@@ -377,6 +377,25 @@ def opening():
 @app.get("/api/adhkar")
 def all_adhkar():
     return adhkar.collection()
+
+
+@app.get("/api/reflect")
+def reflections():
+    return reflect.references()
+
+
+@app.get("/api/reflect/hadith/{place}")
+def reflect_hadith(place: int, lang: Language = "en"):
+    if not 0 <= place < len(reflect.HADITHS):
+        raise HTTPException(404, "Hadith not found")
+    return full_source({"kind": "hadith", "id": reflect.hadith_ids()[place]}, lang)
+
+
+@app.get("/api/reflect/word/{place}")
+def reflect_word(place: int, lang: Language = "en"):
+    if not 0 <= place < len(reflect.WORDS):
+        raise HTTPException(404, "Word not found")
+    return reflect.word(place, lang)
 
 
 @app.get("/api/signs")

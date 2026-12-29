@@ -29,8 +29,11 @@ def load(name):
 
 def test_the_site_is_up_to_date():
     for source in (Path(export_site.HERE) / "site").iterdir():
-        assert (DOCS / source.name).read_bytes() == source.read_bytes()
-    for name in ("app.js", "books.js", "namaz.js", "names.js", "tutor.js", "recite.js", "style.css"):
+        if source.name != "about.html":  # it gets the navigation of the app
+            assert (DOCS / source.name).read_bytes() == source.read_bytes()
+    assert (DOCS / "about.html").read_text("utf-8") == export_site.about()
+    assert (DOCS / "index.html").read_text("utf-8") == export_site.page()
+    for name in export_site.FILES:
         assert (DOCS / name).read_bytes() == (export_site.HERE / "web" / name).read_bytes()
     assert load("course") == json.loads(json.dumps(export_site.course()))
     assert load("duas") == json.loads(json.dumps(export_site.duas()))

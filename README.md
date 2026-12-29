@@ -21,6 +21,9 @@ Learn to read, pronounce and understand the Quran, word by word.
   with a tip for making the right sound
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
   passages that tell it, with the hadiths that speak of him. No AI is involved
+- **Reflect:** the book on the home page opens onto cards to slide through instead of a feed: verses,
+  hadiths of Bukhari and Muslim, duas, words, names of Allah and stories. They move on by themselves until
+  you pause them. The references are in `reflect.toml`
 - **Adhkar:** 25 duas and azkar in Arabic, Roman, English, Urdu and Hindi, each with its source
 - **Namaz:** how to pray, step by step, with the meaning of everything recited in English, Urdu and Hindi.
   The steps are in `web/namaz.js`, and the tests compare the Arabic with the Quran, Bukhari and Muslim
@@ -263,6 +266,7 @@ This page shows only exact texts, so nothing depends on a model.
 | `recitation.py` | Compares a recording with the sounds of a verse |
 | `tutor.py` | The learner's memory, the lesson graph and progress |
 | `prophets.py`, `prophets.toml` | The prophets' stories and where they are told |
+| `reflect.py`, `reflect.toml` | The references of the Reflect page |
 | `adhkar.py`, `adhkar.toml` | The duas and azkar. Quran duas take their Arabic from the database |
 | `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
