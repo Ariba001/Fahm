@@ -11,6 +11,7 @@ read from the database, never from a model.
 import logging
 import re
 import sqlite3
+from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
 from groq import BadRequestError
@@ -29,6 +30,7 @@ from .symbols import with_families
 COLLECTIONS = {"bukhari": "Sahih al-Bukhari", "muslim": "Sahih Muslim"}
 LANGUAGES = {"en": "English", "ur": "Urdu", "hi": "Hindi", "ar": "Arabic"}
 MAX_DRAFTS = 2
+ENOUGH_PARAGRAPHS = 2  # with this many good ones, a wrong paragraph is left out without a new draft
 REMEMBERED_TURNS = 3
 MAX_VERSES_SHOWN = 10
 CANDIDATES = {"quran": 18, "hadith": 6}  # hadiths are longer
@@ -114,6 +116,24 @@ class Answer(BaseModel):
     paragraphs: list[Paragraph]
 
 
+class AnswerReview(Review):
+    wrong: list[int] = Field(description="Numbers of the paragraphs with an error")
+
+
+class Translated(BaseModel):
+    paragraphs: list[str]
+
+
+def load_terms():
+    """{language: [[start of an English word, the word Muslims use], ...]}"""
+    lines = Path(__file__).with_name("chat_terms.tsv").read_text("utf-8").splitlines()
+    rows = [line.split("\t") for line in lines[1:]]
+    return {"hi": [[r[0], r[1]] for r in rows], "ur": [[r[0], r[2]] for r in rows]}
+
+
+TERMS = load_terms()
+
+
 def add_or_reset(old, new):
     """Parallel researchers add to the list. None empties it for the next question."""
     return [] if new is None else (old or []) + new
@@ -144,7 +164,9 @@ Use both the Quran and hadith unless the user clearly wants only one.
 Write the question itself in English, and 3 search phrases in English, even when the question is in another language.
 - They are matched against English translations, so use words a verse or hadith would contain.
 - Make each one different: the subject, a synonym, and a closely related command or act.
-- Name only the subject. Never add words like Quran, hadith, Islam, Islamic or guidance.
+- Say what is taught or done, in 3 to 6 words, and never only name the subject. Write "do not take
+  the property of orphans" and "feed the orphan", not "orphans".
+- Never add words like Quran, hadith, Islam, Islamic or guidance.
 Example: a question about neighbours gives "kindness to the neighbour",
 "harming his neighbour", "near neighbour and distant neighbour".
 
@@ -171,7 +193,8 @@ Question: {question}
 Passages:
 {listing}
 
-Return the numbers of the passages that directly help answer the question, at most {keep}.
+Choose passages that teach about the subject of the question. Skip those that only happen to
+mention its words. Return the numbers of the passages that directly help answer the question, at most {keep}.
 Return an empty list if none do."""
 
 WRITE_PROMPT = """You answer a learner's question from the Quran and authentic hadith.
@@ -181,7 +204,7 @@ Question: {question}
 Sources:
 {sources}
 
-Write {length} in {language}, in simple words.
+Write {length} in English, in simple words.
 - Verses marked (nearby) come just before or after a chosen verse. Read them together to see
   who is speaking and what is happening, then cite the exact verses that say it. They may be
   about someone else: use one only if it is clearly about the subject of the question.
@@ -205,7 +228,18 @@ Answer:
 
 Reject only if a claim is not supported by the sources it cites, a source is
 misrepresented (such as naming the wrong speaker), a name or detail was added that the
-cited sources do not contain, or the answer does not address the question."""
+cited sources do not contain, or the answer does not address the question.
+In wrong, give the numbers of the paragraphs that have such an error. Leave it empty if none do."""
+
+TRANSLATE_PROMPT = """Translate this text into simple, natural {language}, for a Muslim who is learning the Quran.
+It answers this question: {message}
+
+{paragraphs}
+
+- Return every paragraph, in the same order and without its number. Add nothing and leave nothing out.
+- Use the words Muslims use in {language}, such as Allah for God.
+- Give prophets the names they have in {language}, such as Yahya for John and Isa for Jesus.
+- Translate the meaning, not word by word, and never leave an English word.{terms}"""
 
 RESEARCH = {
     "quran": "You select Quran verses. Prefer verses that are clear without extra context.",
@@ -276,7 +310,7 @@ def plan(state):
         text = OFF_TOPIC[planned["language"]]
         return {**fresh, "plan": planned, "result": reply(planned["language"], [text], [])}
     planned["named"] = named
-    planned["topics"] = search_phrases(planned["topics"], planned["overview"]) or [planned["question"]]
+    planned["topics"] = search_phrases(planned["topics"], planned["overview"])
     if not planned["use_quran"] and not planned["use_hadith"]:
         planned["use_quran"] = planned["use_hadith"] = True
     return {**fresh, "plan": planned}
@@ -315,6 +349,12 @@ def search_phrases(topics, overview=False):
     return phrases[: OVERVIEW_TOPICS if overview else MAX_TOPICS]
 
 
+def searched(planned):
+    """The question is searched too, because the model's phrases change from one time to the next."""
+    question = search_phrases([planned["question"]])
+    return planned["topics"] if planned["overview"] and planned["topics"] else question + planned["topics"]
+
+
 def fan_out(state):
     if state.get("result"):
         return "remember"
@@ -332,7 +372,7 @@ def research(kind, planned, instructions):
     overview = planned["overview"]
     limit = (OVERVIEW_CANDIDATES if overview else CANDIDATES)[kind]
     keep = (OVERVIEW_KEEP if overview else KEEP)[kind]
-    rankings = [search(kind, topic, limit=limit) for topic in planned["topics"]]
+    rankings = [search(kind, topic, limit=limit) for topic in searched(planned)]
     passages = {}
     for rank in range(limit):  # take turns so that every topic is represented
         for ranking in rankings:
@@ -421,7 +461,6 @@ def list_sources(sources):
 
 def write(state):
     planned, sources = state["plan"], numbered(state)
-    language = planned["language"]
     if not sources:
         return {"result": not_found(planned)}
     fixes = ""
@@ -432,7 +471,7 @@ def write(state):
         length = LENGTHS["overview"]
     prompt = WRITE_PROMPT.format(
         question=planned["question"], sources=list_sources(sources), length=length,
-        language=LANGUAGES[language], fixes=fixes,
+        fixes=fixes,
     )
     draft = structured(STRONG_MODEL, Answer, max_tokens=3000).invoke(prompt).model_dump()
     if not draft["enough"] or not draft["paragraphs"]:
@@ -464,21 +503,60 @@ def verify(state):
     language, final = planned["language"], state["drafts"] >= MAX_DRAFTS
     if problems := find_errors(draft, sources):
         if final:
-            return {"result": reply(language, [SOURCES_ONLY[language]], [s for s in sources.values() if not s.get("nearby")])}
+            return {"result": sources_only(language, sources)}
         return {"problems": problems}
-    paragraphs = "\n".join(f"- {p['text']} (sources {p['sources']})" for p in draft["paragraphs"])
+    paragraphs = "\n".join(
+        f"{i}. {p['text']} (sources {p['sources']})" for i, p in enumerate(draft["paragraphs"], 1)
+    )
     cited = {n for p in draft["paragraphs"] for n in p["sources"]}
     in_context = {n: s for n, s in sources.items() if cited & {n - 1, n, n + 1}}
     prompt = REVIEW_PROMPT.format(
         question=planned["question"], sources=list_sources(in_context), paragraphs=paragraphs
     )
-    review = structured(STRONG_MODEL, Review).invoke(prompt)
-    if not review.approved and not final:
-        return {"problems": review.problems or ["The reviewer rejected the draft"]}
-    return {"problems": [], "result": finished(planned, draft, sources, review)}
+    review = structured(STRONG_MODEL, AnswerReview).invoke(prompt)
+    doubts = [] if review.approved else review.problems or ["The reviewer rejected the draft"]
+    good = [p for i, p in enumerate(draft["paragraphs"], 1) if i not in review.wrong]
+    if doubts and len(good) < len(draft["paragraphs"]):  # the reviewer said where the errors are
+        if len(good) >= ENOUGH_PARAGRAPHS or (final and good):
+            draft, doubts = {**draft, "paragraphs": good}, []
+        elif final:
+            return {"result": sources_only(language, sources)}
+    if doubts and not final:
+        return {"problems": doubts}
+    return {"problems": [], "result": translated(finished(planned, draft, sources, doubts), planned, state["message"])}
 
 
-def finished(planned, draft, sources, review):
+def sources_only(language, sources):
+    return reply(language, [SOURCES_ONLY[language]], [s for s in sources.values() if not s.get("nearby")])
+
+
+def translated(result, planned, message):
+    """Answers are written and checked in English, where the models make the fewest mistakes."""
+    language = planned["language"]
+    if language == "en":
+        return result
+    texts = [p["text"] for p in result["paragraphs"]]
+    english = " ".join(texts)
+    terms = [
+        f"{start} = {word}" for start, word in TERMS.get(language, [])
+        if re.search(rf"\b{start}", english, 0 if start[0].isupper() else re.I)
+    ]
+    prompt = TRANSLATE_PROMPT.format(
+        language=LANGUAGES[language], message=message,
+        paragraphs="\n".join(f"{i}. {t}" for i, t in enumerate(texts, 1)),
+        terms="\n- Use these words where they fit: " + "; ".join(terms) + "." if terms else "",
+    )
+    try:
+        new = structured(STRONG_MODEL, Translated, max_tokens=3000).invoke(prompt).paragraphs
+    except BadRequestError:
+        new = []
+    if len(new) != len(texts) or not all(t.strip() for t in new) or vowelled_arabic(" ".join(new)):
+        logging.warning("The translation into %s could not be used", LANGUAGES[language])
+        return {**result, "language": "en", "advice": advice({**planned, "language": "en"})}
+    return {**result, "paragraphs": [{**p, "text": t} for p, t in zip(result["paragraphs"], new)]}
+
+
+def finished(planned, draft, sources, doubts):
     """Keep only cited sources and number them in the order they appear."""
     order = list(dict.fromkeys(n for p in draft["paragraphs"] for n in p["sources"]))
     language = planned["language"]
@@ -488,7 +566,7 @@ def finished(planned, draft, sources, review):
         for p in draft["paragraphs"]
     ]
     result["written_by_ai"] = True
-    result["doubts"] = [] if review.approved else review.problems
+    result["doubts"] = doubts
     result["advice"] = advice(planned)
     return result
 

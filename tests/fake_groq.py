@@ -1,6 +1,7 @@
 """A local stand-in for the Groq API. It answers each agent from a script."""
 
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -78,15 +79,11 @@ class FakeGroq:
 
 def source_numbers(body):
     """The sources listed as [1], [2] in a chat prompt."""
-    import re
-
     return [int(n) for n in re.findall(r"^\[(\d+)\](?!.*\(nearby\))", body["messages"][-1]["content"], re.M)]
 
 
 def usage_numbers(body):
     """The usage numbers listed in a prompt."""
-    import re
-
     return [int(n) for n in re.findall(r"^(\d+)\. \[\d+:\d+\]", body["messages"][-1]["content"], re.M)]
 
 
@@ -118,6 +115,10 @@ def good_answers():
             ],
         },
         "Review": lambda b: {"approved": True, "problems": []},
+        "AnswerReview": lambda b: {"approved": True, "problems": [], "wrong": []},
+        "Translated": lambda b: {
+            "paragraphs": [f"ترجمہ {n}" for n in re.findall(r"^(\d+)\. ", b["messages"][-1]["content"], re.M)]
+        },
         "Plan": lambda b: {
             "language": "en",
             "question": "What do the Quran and hadith say about patience?",

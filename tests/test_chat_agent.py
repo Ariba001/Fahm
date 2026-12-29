@@ -108,6 +108,42 @@ def test_bad_draft_is_fixed_or_withheld(groq):
     assert result["paragraphs"][0]["text"] == chat_agent.SOURCES_ONLY["en"]
 
 
+def test_a_doubted_paragraph_is_never_shown(groq):
+    good = groq.answers["Answer"]
+
+    def three(body):
+        answer = good(body)
+        answer["paragraphs"].append({"text": "A wrong claim.", "sources": answer["paragraphs"][0]["sources"][:1]})
+        return answer
+
+    groq.answers["Answer"] = three
+    groq.answers["AnswerReview"] = lambda b: {"approved": False, "problems": ["Unsupported."], "wrong": [3]}
+    steps, result = run("Patience?")
+    assert "3. A wrong claim." in groq.requests[-1]["messages"][-1]["content"]
+    assert "retry" not in steps and len(result["paragraphs"]) == 2 and not result["doubts"]
+
+    groq.answers["Answer"] = lambda b: {
+        "enough": True, "paragraphs": [{"text": "A wrong claim.", "sources": [1]}],
+    }
+    groq.answers["AnswerReview"] = lambda b: {"approved": False, "problems": ["Unsupported."], "wrong": [1]}
+    steps, result = run("Patience?")
+    assert "retry" in steps and result["paragraphs"][0]["text"] == chat_agent.SOURCES_ONLY["en"]
+
+
+def test_other_languages_are_translated_after_the_check(groq):
+    plan = groq.answers["Plan"]
+    groq.answers["Plan"] = lambda b: {**plan(b), "language": "ur"}
+    _, result = run("صبر کیا ہے؟")
+    assert groq.names()[-3:] == ["Answer", "AnswerReview", "Translated"]
+    prompt = groq.requests[-1]["messages"][-1]["content"]
+    assert "صبر کیا ہے؟" in prompt and "patien = صبر" in prompt and "orphan" not in prompt
+    assert [p["text"] for p in result["paragraphs"]] == ["ترجمہ 1", "ترجمہ 2"]
+    assert result["language"] == "ur" and [p["sources"] for p in result["paragraphs"]] == [[1, 2], [3]]
+    groq.answers["Translated"] = lambda b: {"paragraphs": ["ایک"]}  # one is missing
+    _, result = run("صبر کیا ہے؟")
+    assert result["language"] == "en" and "Patience" in result["paragraphs"][0]["text"]
+
+
 def test_personal_ruling_points_to_a_scholar(groq):
     plan = good_answers()["Plan"](None)
     groq.answers["Plan"] = lambda b: {**plan, "personal_ruling": True, "language": "ur"}

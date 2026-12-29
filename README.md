@@ -78,6 +78,10 @@ plan ─┬─> Quran researcher  ─┬─> writer ─> reviewer ─┬─> ans
 - **Texts come from the database.** Models only return source numbers.
 - **Code rejects** missing or unknown sources, invented quotations and vowelled Arabic. A
   reviewer model then checks the meaning. If two drafts fail, only the sources are shown.
+- **Other languages:** every answer is written and checked in English, where the models make the
+  fewest mistakes, and then translated. `chat_terms.tsv` gives the Hindi and Urdu words for Islamic
+  terms and prophets' names. A teacher should read it.
+- **A paragraph the reviewer rejects** is left out, or the answer is written again.
 - **Conversations are saved** with a LangGraph checkpointer, so follow-ups work.
 - Personal rulings are referred to a scholar.
 

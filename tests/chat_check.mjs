@@ -34,7 +34,8 @@ const good = {
   Answer: (prompt) => ({ enough: true, paragraphs: [
     { text: 'God is with those who are patient.', sources: listed(prompt).slice(0, 2) },
     { text: 'It matters most when a hardship first arrives.', sources: listed(prompt).slice(2, 3) }] }),
-  Review: () => ({ approved: true, problems: [] }),
+  AnswerReview: () => ({ approved: true, problems: [], wrong: [] }),
+  Translated: (prompt) => ({ paragraphs: [...prompt.matchAll(/^(\d+)\. /gm)].map((m) => `ترجمہ ${m[1]}`) }),
 };
 let answers;
 let asked;
@@ -114,9 +115,27 @@ start({ Answer: () => ({ enough: true, paragraphs: [{ text: 'No source here.', s
 ({ result } = await run('Patience?'));
 assert.ok(!result.written_by_ai && result.sources.length);
 assert.equal(result.paragraphs[0].text, shared.SOURCES_ONLY.en);
-start({ Review: () => ({ approved: false, problems: ['Unclear.'] }) });
+start({ AnswerReview: () => ({ approved: false, problems: ['Unclear.'], wrong: [] }) });
 ({ result } = await run('Patience?'));
 assert.deepEqual([result.doubts, names().filter((n) => n === 'Answer').length], [['Unclear.'], 2]);
+
+// A doubted paragraph is never shown, and other languages are translated after the check.
+const three = (prompt) => { const a = good.Answer(prompt); a.paragraphs.unshift({ text: 'A wrong claim.', sources: [listed(prompt)[3]] }); return a; };
+start({ Answer: three, AnswerReview: () => ({ approved: false, problems: ['Unsupported.'], wrong: [1] }) });
+({ steps, result } = await run('Patience?'));
+assert.ok(!steps.includes('retry') && !result.doubts.length && asked.at(-1).prompt.includes('1. A wrong claim.'));
+assert.deepEqual([result.paragraphs.map((p) => p.sources), result.sources.length], [[[1, 2], [3]], 3]);
+start({ Answer: () => ({ enough: true, paragraphs: [{ text: 'A wrong claim.', sources: [1] }] }), AnswerReview: () => ({ approved: false, problems: ['Unsupported.'], wrong: [1] }) });
+({ steps, result } = await run('Patience?'));
+assert.ok(steps.includes('retry') && result.paragraphs[0].text === shared.SOURCES_ONLY.en);
+start({ Plan: () => ({ ...plan, language: 'ur', personal_ruling: true }) });
+({ result } = await run('صبر کیا ہے؟'));
+assert.deepEqual([names().slice(-3), result.language], [['Answer', 'AnswerReview', 'Translated'], 'ur']);
+assert.ok(/صبر کیا ہے؟/.test(asked.at(-1).prompt) && asked.at(-1).prompt.includes('patien = صبر') && !asked.at(-1).prompt.includes('orphan'));
+assert.deepEqual(result.paragraphs, [{ text: 'ترجمہ 1', sources: [1, 2] }, { text: 'ترجمہ 2', sources: [3] }]);
+answers.Translated = () => ({ paragraphs: ['ایک'] }); // one is missing
+({ result } = await run('صبر کیا ہے؟'));
+assert.deepEqual([result.language, result.paragraphs[0].text, result.advice], ['en', 'God is with those who are patient.', shared.SCHOLAR.en]);
 
 // The whole story of a prophet, still within 50 database queries.
 start({ Plan: () => ({ ...plan, overview: true, person: 'Ibrahim', topics: Array.from({ length: 9 }, (_, n) => `Ibrahim episode ${n}`) }) });

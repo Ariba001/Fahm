@@ -164,13 +164,13 @@ async function research(kind, plan, db, ask) {
   const { overview } = plan;
   const limit = (overview ? shared.OVERVIEW_CANDIDATES : shared.CANDIDATES)[kind];
   const keep = (overview ? shared.OVERVIEW_KEEP : shared.KEEP)[kind];
-  const rankings = await search(db, kind, plan.topics, limit);
+  const rankings = await search(db, kind, plan.searched, limit);
   const ids = new Set();
   for (let rank = 0; rank < limit; rank += 1) { // take turns so that every topic is represented
     for (const ranking of rankings) if (rank < ranking.length && ids.size < limit) ids.add(ranking[rank]);
   }
   const rows = new Map((await byIds(db, kind === 'quran' ? 'quran' : 'hadiths', [...ids]).all()).results.map((row) => [row.id, row]));
-  const words = searchWords(plan.topics.join(' '));
+  const words = searchWords(plan.searched.join(' '));
   const passages = new Map([...ids].map((id) => [id, kind === 'quran'
     ? { ...asVerse(rows.get(id)), shown: rows.get(id).text }
     : { ...asHadith(rows.get(id)), shown: excerpt(rows.get(id).text, words) }]));
@@ -254,6 +254,26 @@ export function findErrors(paragraphs, sources) {
   return errors;
 }
 
+/* Answers are written and checked in English, where the models make the fewest mistakes.
+   Gives null when the translation cannot be used. */
+async function translate(texts, language, message, ask) {
+  if (language === 'en') return texts;
+  const english = texts.join(' ');
+  const terms = (shared.TERMS[language] ?? []).filter(([start]) => new RegExp(`\\b${start}`, /^[A-Z]/.test(start) ? '' : 'i').test(english)).map((pair) => pair.join(' = '));
+  const prompt = fill(shared.TRANSLATE_PROMPT, {
+    language: shared.LANGUAGES[language], message, paragraphs: texts.map((t, i) => `${i + 1}. ${t}`).join('\n'),
+    terms: terms.length ? `\n- Use these words where they fit: ${terms.join('; ')}.` : '',
+  });
+  try {
+    const { paragraphs } = await ask(STRONG, 'Translated', prompt, 3000);
+    if (paragraphs.length === texts.length && paragraphs.every((t) => t.trim()) && !vowelledArabic(paragraphs.join(' '))) return paragraphs;
+  } catch (error) {
+    if (!(error instanceof BadReply)) throw error;
+  }
+  console.warn(`The translation into ${language} could not be used`);
+  return null;
+}
+
 /* ---------- One question ---------- */
 
 const asReference = (s) => (s.kind === 'quran'
@@ -277,7 +297,8 @@ export async function answerQuestion({ message, history }, { db, key, own, url, 
   const { language } = plan;
   if (!plan.about_islam) return reply(language, [shared.OFF_TOPIC[language]], []);
   plan.topics = searchPhrases(plan.topics, plan.overview);
-  if (!plan.topics.length) plan.topics = [plan.question];
+  // The question is searched too, because the model's phrases change from one time to the next.
+  plan.searched = plan.overview && plan.topics.length ? plan.topics : [...searchPhrases([plan.question]), ...plan.topics];
   if (!plan.use_quran && !plan.use_hadith) plan.use_quran = plan.use_hadith = true;
   const searching = ['quran', 'hadith'].filter((kind) => plan[`use_${kind}`]);
   await send({ step: 'plan', searching });
@@ -292,37 +313,45 @@ export async function answerQuestion({ message, history }, { db, key, own, url, 
   const sources = await numbered(db, named, found);
   if (!sources.length) return notFound();
 
+  const sourcesOnly = () => reply(language, [shared.SOURCES_ONLY[language]], sources.filter((s) => !s.nearby));
   let problems = [];
   for (let drafts = 1; ; drafts += 1) {
     const final = drafts >= shared.MAX_DRAFTS;
     const draft = await ask(STRONG, 'Answer', fill(shared.WRITE_PROMPT, {
       question: plan.question, sources: listSources(sources), length: shared.LENGTHS[plan.overview ? 'overview' : 'answer'],
-      language: shared.LANGUAGES[language],
       fixes: problems.length ? `\nYour last draft had these problems. Fix them:\n- ${problems.join('\n- ')}` : '',
     }), 3000);
     if (!draft.enough || !draft.paragraphs.length) return notFound();
     await send({ step: 'write' });
     problems = findErrors(draft.paragraphs, sources);
     if (problems.length) {
-      if (final) return reply(language, [shared.SOURCES_ONLY[language]], sources.filter((s) => !s.nearby));
+      if (final) return sourcesOnly();
       await send({ step: 'retry' });
       continue;
     }
     const cited = unique(draft.paragraphs.flatMap((p) => p.sources));
-    const review = await ask(STRONG, 'Review', fill(shared.REVIEW_PROMPT, {
+    const review = await ask(STRONG, 'AnswerReview', fill(shared.REVIEW_PROMPT, {
       question: plan.question,
       sources: listSources(sources, (n) => cited.some((c) => Math.abs(c - n) <= 1)),
-      paragraphs: draft.paragraphs.map((p) => `- ${p.text} (sources [${p.sources.join(', ')}])`).join('\n'),
+      paragraphs: draft.paragraphs.map((p, i) => `${i + 1}. ${p.text} (sources [${p.sources.join(', ')}])`).join('\n'),
     }));
-    if (!review.approved && !final) {
-      problems = review.problems.length ? review.problems : ['The reviewer rejected the draft'];
+    if (!review.approved) problems = review.problems.length ? review.problems : ['The reviewer rejected the draft'];
+    let { paragraphs } = draft;
+    const good = paragraphs.filter((_, i) => !review.wrong.includes(i + 1));
+    if (problems.length && good.length < paragraphs.length) { // the reviewer said where the errors are
+      if (good.length >= shared.ENOUGH_PARAGRAPHS || (final && good.length)) [paragraphs, problems] = [good, []];
+      else if (final) return sourcesOnly();
+    }
+    if (problems.length && !final) {
       await send({ step: 'retry' });
       continue;
     }
-    return { // only cited sources, in the order they appear
-      ...reply(language, [], cited.map((n) => sources[n - 1])),
-      paragraphs: draft.paragraphs.map((p) => ({ text: p.text, sources: unique(p.sources).map((n) => cited.indexOf(n) + 1) })),
-      written_by_ai: true, doubts: review.approved ? [] : review.problems, advice,
+    const shown = unique(paragraphs.flatMap((p) => p.sources)); // only cited sources, in the order they appear
+    const texts = await translate(paragraphs.map((p) => p.text), language, message, ask);
+    return {
+      ...reply(texts ? language : 'en', [], shown.map((n) => sources[n - 1])),
+      paragraphs: paragraphs.map((p, i) => ({ text: (texts ?? paragraphs.map((q) => q.text))[i], sources: unique(p.sources).map((n) => shown.indexOf(n) + 1) })),
+      written_by_ai: true, doubts: problems, advice: plan.personal_ruling ? shared.SCHOLAR[texts ? language : 'en'] : null,
     };
   }
 }

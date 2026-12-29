@@ -20,7 +20,6 @@ from sqlalchemy import select
 from . import chat_agent as chat
 from .db import Hadith, Session, Surah, Verse
 from .export_site import HERE, hadith_keys
-from .guards import Review
 from .ingest import RAW, fetch
 from .search import MIN_WORDS
 
@@ -46,13 +45,13 @@ async def download():
 
 def shared():
     schemas = {}
-    for model in (chat.Plan, chat.Selection, chat.Answer, Review):
+    for model in (chat.Plan, chat.Selection, chat.Answer, chat.AnswerReview, chat.Translated):
         made = convert_to_openai_function(model, strict=True)
         schemas[model.__name__] = {"name": made["name"], "strict": True, "schema": made["parameters"]}
     names = """COLLECTIONS LANGUAGES MAX_DRAFTS REMEMBERED_TURNS MAX_VERSES_SHOWN CANDIDATES KEEP
         OVERVIEW_CANDIDATES OVERVIEW_KEEP MAX_MENTIONS MAX_TOPICS OVERVIEW_TOPICS NAMES SHORT NEARBY EXCERPT
         NOT_FOUND OFF_TOPIC SOURCES_ONLY SCHOLAR PLAN_PROMPT OVERVIEW_PROMPT SELECT_PROMPT WRITE_PROMPT
-        REVIEW_PROMPT RESEARCH LENGTHS""".split()
+        REVIEW_PROMPT TRANSLATE_PROMPT TERMS ENOUGH_PARAGRAPHS RESEARCH LENGTHS""".split()
     with Session() as db:
         surahs = list(db.scalars(select(Surah.name).order_by(Surah.id)))
     values = {**{n: getattr(chat, n) for n in names}, "SURAHS": surahs, "SCHEMAS": schemas}
