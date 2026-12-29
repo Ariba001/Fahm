@@ -416,6 +416,30 @@ progress::-moz-progress-bar { background: var(--violet); }
 .book-entry dd span { flex-basis: 100%; color: var(--soft); }
 .book-entry a { padding: 2px 0; color: var(--violet); font-weight: 500; }
 
+/* Names page */
+.names-page .layout { grid-template-columns: minmax(0, 1fr); }
+.names-page #surahs, .names-page #word, .names-page #reader, .names-page .tools :is(#mode, .switch, #open-signs) { display: none; }
+#names { width: min(960px, 100%); min-height: calc(100vh - var(--bar)); margin: 0 auto; padding: 34px 20px 80px; outline: 0; }
+#names[hidden] { display: none; }
+#names h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; font-size: 28px; font-weight: 600; line-height: 1.25; }
+#names h1 .ar { color: var(--gold); font-weight: 400; line-height: 1.9; }
+#names h1 + .note { font-size: 16px; margin: 6px 0 0; max-width: 62ch; }
+#names h2 { font-size: 20px; font-weight: 600; margin: 36px 0 8px; }
+#names .note a { color: var(--violet); }
+.nasheed { margin-top: 26px; padding: 16px 20px 18px; border-radius: 10px; background: var(--side); }
+#names .nasheed h2 { margin-top: 0; }
+#nasheed { margin: 12px 0; }
+#nasheed iframe { display: block; width: min(560px, 100%); aspect-ratio: 16 / 9; min-height: 200px; border: 0; border-radius: 8px; }
+.names { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
+.name { position: relative; display: flex; flex-direction: column; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; text-align: center; }
+.name .no { position: absolute; left: 12px; top: 8px; color: var(--soft); font-size: 14px; }
+.name > .ar { font-size: 31px; line-height: 2.1; }
+.name h3 { color: var(--violet); font-size: 17px; font-weight: 600; }
+.heard { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: auto; padding-top: 8px; }
+.heard a { color: var(--soft); font-size: 14px; text-decoration: none; }
+.heard a:hover { text-decoration: underline; }
+.heard .ar { font-size: 18px; line-height: 1.9; }
+
 /* Signs guide */
 #signs { width: min(860px, 94vw); max-height: 88vh; border: 0; border-radius: 14px; padding: 26px 30px 34px; background: var(--page); color: var(--ink); }
 #signs::backdrop { background: #140a24a0; }
@@ -430,6 +454,13 @@ progress::-moz-progress-bar { background: var(--violet); }
   #word { position: fixed; inset: auto 0 0 0; top: auto; height: auto; max-height: 62vh; z-index: 4; border-top: 1px solid var(--line); box-shadow: 0 -8px 30px #0003; display: none; }
   #word.open { display: block; }
   .close { display: block; position: absolute; right: 20px; top: 16px; }
+}
+/* Where there are many tools, they get their own row before they run out of space. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .pages a { padding: 4px 7px; }
+  body:not(.home, .choosing, .adhkar, .names-page, .books, .asking) { --bar: 100px; }
+  body:not(.home, .choosing, .adhkar, .names-page, .books, .asking) .bar { flex-wrap: wrap; gap: 0 16px; padding: 8px 20px; }
+  body:not(.home, .choosing, .adhkar, .names-page, .books, .asking) .tools { width: 100%; margin: 0; }
 }
 @media (max-width: 760px) {
   body { --bar: 96px; }

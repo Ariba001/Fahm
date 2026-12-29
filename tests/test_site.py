@@ -30,7 +30,7 @@ def load(name):
 def test_the_site_is_up_to_date():
     for source in (Path(export_site.HERE) / "site").iterdir():
         assert (DOCS / source.name).read_bytes() == source.read_bytes()
-    for name in ("app.js", "books.js", "tutor.js", "recite.js", "style.css"):
+    for name in ("app.js", "books.js", "names.js", "tutor.js", "recite.js", "style.css"):
         assert (DOCS / name).read_bytes() == (export_site.HERE / "web" / name).read_bytes()
     assert load("course") == json.loads(json.dumps(export_site.course()))
 
@@ -109,3 +109,19 @@ def test_every_book_can_be_read_and_has_its_links():
     assert all(b["name"] and b["arabic"] and b["use"] and b["read"] for b in books)
     assert all(text and address.startswith("https://") for text, address in links)
     assert len({address for _, address in links}) == len(links)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is not installed")
+def test_names_of_allah_use_the_words_of_the_quran():
+    script = "import(process.argv[1]).then((m) => console.log(JSON.stringify(m.NAMES.map((n) => [n, n[5] ? m.soundsOf(n[5]) : []]))))"
+    done = subprocess.run(["node", "-e", script, DOCS / "names.js"], capture_output=True, text=True, timeout=60, check=True)
+    names = json.loads(done.stdout)
+    assert len(names) == len({n[0] for n, _ in names}) == len({n[1] for n, _ in names}) == 99
+    for name, sounds in names:
+        assert len(name) in (5, 7) and all(text.strip() for text in name), name
+        if len(name) == 7:
+            surah, verse, words = name[5].split(":")
+            first, _, last = words.partition("-")
+            places = range(int(first), int(last or first) + 1)
+            assert name[6] == " ".join(load(f"quran/{surah}")[int(verse) - 1][p - 1]["text"] for p in places), name
+            assert [s[-15:] for s in sounds] == [f"{int(surah):03}_{int(verse):03}_{p:03}.mp3" for p in places]

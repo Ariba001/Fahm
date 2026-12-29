@@ -1,5 +1,6 @@
 import { aboutHtml, aboutTitle, mountReciter } from './recite.js';
 import { booksHtml } from './books.js';
+import { namesHtml, nasheedButton, nasheedHtml } from './names.js';
 import { createTutor } from './tutor.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -13,6 +14,7 @@ let current = { id: null, lang: null, verses: [] };
 let canListen = false; // is the speech model installed?
 let reciting = null; // { number, close }
 let playing = null; // { verse, keepGoing }
+let waiting = []; // the sounds to play after this one
 const BACK = 5; // seconds
 
 function load() {
@@ -56,6 +58,7 @@ const SECTIONS = [
   ['learn', 'Learn', 'Short daily lessons', '<path d="M24 3v5M18 13c0-3 2.5-5 6-5s6 2 6 5M15 13h18l3 8-4 17H16l-4-17zM12 21h24M18 43h12M20 38l-2 5M28 38l2 5"/><path d="M24 34c-3 0-4-2-4-4 0-3 4-4 4-7 0 3 4 4 4 7 0 2-1 4-4 4z"/>'],
   ['prophets', 'Prophets', 'Their stories', '<path d="M24 4l2.5 7.5L34 14l-7.5 2.5L24 24l-2.5-7.5L14 14l7.5-2.5zM3 40c7-1 10-10 17-10s9 6 14 6 7-3 11-3M11 43c8 0 12-3 18-3s9 2 14 2M9 8v4M7 10h4M39 22v4M37 24h4"/>'],
   ['adhkar', 'Adhkar', 'Daily duas', '<circle cx="24.0" cy="7.0" r="2.3"/><circle cx="30.0" cy="8.6" r="2.3"/><circle cx="34.4" cy="13.0" r="2.3"/><circle cx="36.0" cy="19.0" r="2.3"/><circle cx="34.4" cy="25.0" r="2.3"/><circle cx="30.0" cy="29.4" r="2.3"/><circle cx="24.0" cy="31.0" r="2.3"/><circle cx="18.0" cy="29.4" r="2.3"/><circle cx="13.6" cy="25.0" r="2.3"/><circle cx="12.0" cy="19.0" r="2.3"/><circle cx="13.6" cy="13.0" r="2.3"/><circle cx="18.0" cy="8.6" r="2.3"/><path d="M24 33.5v4M21 37.5h6l1.5 8h-9zM24 40v5"/>'],
+  ['names', 'Names', 'The names of Allah', '<path d="M24 4l5.9 5.9h8.2v8.2L44 24l-5.9 5.9v8.2h-8.2L24 44l-5.9-5.9H9.9v-8.2L4 24l5.9-5.9V9.9h8.2z"/><circle cx="24" cy="24" r="9"/><path d="M24 18l1.7 4.3L30 24l-4.3 1.7L24 30l-1.7-4.3L18 24l4.3-1.7z"/>'],
   ['books', 'Books', 'Read the sources', '<path d="M7 9h9v32H7zM16 5h9v36h-9zM27.5 11l8.7-2.3 8 30-8.7 2.3zM7 15h9M7 35h9M16 12h9M16 34h9M29 16.8l8.7-2.3M33.8 34.7l8.7-2.3"/>'],
   ['ask', 'Ask', 'Answers with sources', '<path d="M40 5C27 7 17 17 14 31l3 3C31 31 40 19 40 5zM14 31L7 41M17 34c5-9 10-15 16-21M6 44h27"/>'],
 ];
@@ -233,6 +236,7 @@ async function route() {
   const isLearn = location.hash === '#/learn';
   const isAdhkar = location.hash === '#/adhkar';
   const isBooks = location.hash === '#/books';
+  const isNames = location.hash === '#/names';
   const isHome = ['', '#/'].includes(location.hash);
   const isIndex = location.hash === '#/surahs';
   document.body.classList.toggle('asking', isAsk);
@@ -240,12 +244,16 @@ async function route() {
   document.body.classList.toggle('learning', isLearn);
   document.body.classList.toggle('adhkar', isAdhkar);
   document.body.classList.toggle('books', isBooks);
+  document.body.classList.toggle('names-page', isNames);
   document.body.classList.toggle('home', isHome);
   $('#home').hidden = !isHome;
   document.body.classList.toggle('choosing', isIndex);
   $('#index').hidden = !isIndex;
   $('#adhkar').hidden = !isAdhkar;
   $('#go-adhkar').toggleAttribute('aria-current', isAdhkar);
+  $('#names').hidden = !isNames;
+  $('#names').innerHTML = ''; // this also stops the nasheed
+  $('#go-names').toggleAttribute('aria-current', isNames);
   $('#books').hidden = !isBooks;
   $('#go-books').toggleAttribute('aria-current', isBooks);
   $('#learn').hidden = !isLearn;
@@ -256,7 +264,7 @@ async function route() {
   $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
   $('#go-prophets').toggleAttribute('aria-current', isProphets);
-  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isBooks && !isHome);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isBooks && !isNames && !isHome);
   if (isHome) {
     stop();
     scrollTo(0, 0);
@@ -279,6 +287,13 @@ async function route() {
   if (isAdhkar) {
     stop();
     return showAdhkar();
+  }
+  if (isNames) {
+    stop();
+    document.title = 'Names of Allah · Fahm';
+    $('#names').innerHTML = namesHtml(settings.lang, esc);
+    scrollTo(0, 0);
+    return;
   }
   if (isBooks) {
     stop();
@@ -729,8 +744,16 @@ function play(number, keepGoing = false) {
   requestAnimationFrame(highlight);
 }
 
+/* One word, or a name of several words, one after the other. */
+function say(button, sounds) {
+  stop();
+  [audio.src, ...waiting] = sounds;
+  audio.play().catch((error) => { if (error.name !== 'AbortError') { waiting = []; button.textContent = 'Audio unavailable'; } });
+}
+
 function stop() {
   audio.pause();
+  waiting = [];
   if (!playing) return;
   $(`[data-play="${playing.verse.number}"]`).textContent = 'Listen';
   $('[data-play-surah]').textContent = 'Listen to surah';
@@ -775,6 +798,7 @@ function highlight() {
 }
 
 audio.addEventListener('ended', () => {
+  if (waiting.length) { audio.src = waiting.shift(); audio.play().catch(() => { waiting = []; }); return; }
   if (!playing) return;
   const { verse, keepGoing } = playing;
   if (keepGoing && verse.number < current.verses.length) play(verse.number + 1, true);
@@ -795,13 +819,14 @@ document.addEventListener('click', (event) => {
   }
   const el = event.target.closest('button');
   if (!el) return;
-  const { word, play: verse, say, explain } = el.dataset;
+  const { word, play: verse, say: sounds, explain } = el.dataset;
   if (word) showWord(+word);
   else if (explain) explainWord(+explain);
   else if (verse) playing?.verse.number === +verse ? stop() : play(+verse, playing?.keepGoing);
   else if (el.dataset.player) { if (playing) player[el.dataset.player](); }
   else if ('playSurah' in el.dataset) playing?.keepGoing ? stop() : play(1, true);
-  else if (say) { stop(); audio.src = say; audio.play().catch(() => { el.textContent = 'Audio unavailable'; }); }
+  else if (sounds) { if ($('#nasheed iframe')) $('#nasheed').innerHTML = nasheedButton; say(el, sounds.split(' ')); }
+  else if ('nasheed' in el.dataset) { stop(); $('#nasheed').innerHTML = nasheedHtml; }
   else if (el.dataset.ask) askQuestion(el.dataset.ask);
   else if ('more' in el.dataset) { el.previousElementSibling.classList.remove('long'); el.remove(); }
   else if ('hadiths' in el.dataset) moreHadiths(el);
