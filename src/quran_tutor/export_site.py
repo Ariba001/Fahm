@@ -178,7 +178,7 @@ def main():
     found, books = hadiths()
     write("hadiths", found)
     write("hadith_books", books)
-    for name in ("app.js", "tutor.js", "recite.js", "style.css"):
+    for name in ("app.js", "books.js", "tutor.js", "recite.js", "style.css"):
         shutil.copy(HERE / "web" / name, OUT / name)
     for source in (HERE / "site").iterdir():
         shutil.copy(source, OUT / source.name)

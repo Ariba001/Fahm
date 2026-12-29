@@ -398,6 +398,24 @@ progress::-moz-progress-bar { background: var(--violet); }
 .dua .note b { color: var(--gold); font-weight: 600; }
 .about-sources li { margin-bottom: 8px; color: var(--soft); max-width: 68ch; }
 
+/* Books page */
+.books .layout { grid-template-columns: minmax(0, 1fr); }
+.books #surahs, .books #word, .books #reader, .books .tools { display: none; }
+#books { width: min(760px, 100%); min-height: calc(100vh - var(--bar)); margin: 0 auto; padding: 34px 20px 80px; outline: 0; }
+#books[hidden] { display: none; }
+#books h1 { font-size: 28px; font-weight: 600; line-height: 1.25; }
+#books h1 + .note { font-size: 16px; margin: 6px 0 0; max-width: 62ch; }
+#books h2 { font-size: 20px; font-weight: 600; margin: 36px 0 8px; }
+.book-entry { padding: 16px 0 18px; border-top: 1px solid var(--line); }
+.book-entry header { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.book-entry h3 { font-size: 18px; font-weight: 600; }
+.book-entry .ar { font-size: 22px; line-height: 1.7; }
+.book-entry dl > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 0 12px; margin-top: 8px; }
+.book-entry dt { font-weight: 500; }
+.book-entry dd { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.book-entry dd span { flex-basis: 100%; color: var(--soft); }
+.book-entry a { padding: 2px 0; color: var(--violet); font-weight: 500; }
+
 /* Signs guide */
 #signs { width: min(860px, 94vw); max-height: 88vh; border: 0; border-radius: 14px; padding: 26px 30px 34px; background: var(--page); color: var(--ink); }
 #signs::backdrop { background: #140a24a0; }
@@ -434,6 +452,7 @@ progress::-moz-progress-bar { background: var(--violet); }
   .brand { font-size: 17px; }
   .numbers { gap: 12px; }
   .numbers dd { font-size: 25px; }
+  body.books { --bar: 60px; }
   .asking .tools { width: auto; margin-left: auto; }
   .pages { flex: 1 1 0; min-width: 0; gap: 0; overflow-x: auto; scrollbar-width: none; }
   .pages a { padding: 2px 7px; }

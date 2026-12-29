@@ -21,6 +21,8 @@ Learn to read, pronounce and understand the Quran, word by word.
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
   passages that tell it, with the hadiths that speak of him. No AI is involved
 - **Adhkar:** 24 duas and azkar in Arabic, Roman, English and Hindi, each with its source
+- **Books:** the Quran, tafsir and hadith books behind the references, to read online or as PDFs.
+  Only links are kept, in `web/books.js`
 - Recitation by Mishary Alafasy with each word highlighted as it is read. While listening you can
   pause, go back 5 seconds, or move to the previous or next verse
 - A guide to every sign used in the text
@@ -135,7 +137,7 @@ uv run python -m quran_tutor.meanings    # lists the meanings to check
 
 ## The version for GitHub Pages
 
-`docs/` is the app without a server: reading, word pages, prophets, adhkar and the tutor. Progress is
+`docs/` is the app without a server: reading, word pages, prophets, adhkar, books and the tutor. Progress is
 kept in each visitor's browser and can be saved to a file. The chat, "Explain this word", the
 translation check and the recitation listener need the full app.
 

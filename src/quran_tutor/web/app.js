@@ -1,4 +1,5 @@
 import { aboutHtml, aboutTitle, mountReciter } from './recite.js';
+import { booksHtml } from './books.js';
 import { createTutor } from './tutor.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -55,6 +56,7 @@ const SECTIONS = [
   ['learn', 'Learn', 'Short daily lessons', '<path d="M24 3v5M18 13c0-3 2.5-5 6-5s6 2 6 5M15 13h18l3 8-4 17H16l-4-17zM12 21h24M18 43h12M20 38l-2 5M28 38l2 5"/><path d="M24 34c-3 0-4-2-4-4 0-3 4-4 4-7 0 3 4 4 4 7 0 2-1 4-4 4z"/>'],
   ['prophets', 'Prophets', 'Their stories', '<path d="M24 4l2.5 7.5L34 14l-7.5 2.5L24 24l-2.5-7.5L14 14l7.5-2.5zM3 40c7-1 10-10 17-10s9 6 14 6 7-3 11-3M11 43c8 0 12-3 18-3s9 2 14 2M9 8v4M7 10h4M39 22v4M37 24h4"/>'],
   ['adhkar', 'Adhkar', 'Daily duas', '<circle cx="24.0" cy="7.0" r="2.3"/><circle cx="30.0" cy="8.6" r="2.3"/><circle cx="34.4" cy="13.0" r="2.3"/><circle cx="36.0" cy="19.0" r="2.3"/><circle cx="34.4" cy="25.0" r="2.3"/><circle cx="30.0" cy="29.4" r="2.3"/><circle cx="24.0" cy="31.0" r="2.3"/><circle cx="18.0" cy="29.4" r="2.3"/><circle cx="13.6" cy="25.0" r="2.3"/><circle cx="12.0" cy="19.0" r="2.3"/><circle cx="13.6" cy="13.0" r="2.3"/><circle cx="18.0" cy="8.6" r="2.3"/><path d="M24 33.5v4M21 37.5h6l1.5 8h-9zM24 40v5"/>'],
+  ['books', 'Books', 'Read the sources', '<path d="M7 9h9v32H7zM16 5h9v36h-9zM27.5 11l8.7-2.3 8 30-8.7 2.3zM7 15h9M7 35h9M16 12h9M16 34h9M29 16.8l8.7-2.3M33.8 34.7l8.7-2.3"/>'],
   ['ask', 'Ask', 'Answers with sources', '<path d="M40 5C27 7 17 17 14 31l3 3C31 31 40 19 40 5zM14 31L7 41M17 34c5-9 10-15 16-21M6 44h27"/>'],
 ];
 const SHAMSA = `<svg viewBox="-50 -50 100 100" fill="none" stroke="currentColor">
@@ -230,18 +232,22 @@ async function route() {
   const isProphets = location.hash.startsWith('#/prophets');
   const isLearn = location.hash === '#/learn';
   const isAdhkar = location.hash === '#/adhkar';
+  const isBooks = location.hash === '#/books';
   const isHome = ['', '#/'].includes(location.hash);
   const isIndex = location.hash === '#/surahs';
   document.body.classList.toggle('asking', isAsk);
   document.body.classList.toggle('prophets', isProphets);
   document.body.classList.toggle('learning', isLearn);
   document.body.classList.toggle('adhkar', isAdhkar);
+  document.body.classList.toggle('books', isBooks);
   document.body.classList.toggle('home', isHome);
   $('#home').hidden = !isHome;
   document.body.classList.toggle('choosing', isIndex);
   $('#index').hidden = !isIndex;
   $('#adhkar').hidden = !isAdhkar;
   $('#go-adhkar').toggleAttribute('aria-current', isAdhkar);
+  $('#books').hidden = !isBooks;
+  $('#go-books').toggleAttribute('aria-current', isBooks);
   $('#learn').hidden = !isLearn;
   $('#go-learn').toggleAttribute('aria-current', isLearn);
   tutor.close();
@@ -250,7 +256,7 @@ async function route() {
   $('#prophets').hidden = !isProphets;
   $('#go-ask').toggleAttribute('aria-current', isAsk);
   $('#go-prophets').toggleAttribute('aria-current', isProphets);
-  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isHome);
+  $('#go-read').toggleAttribute('aria-current', !isAsk && !isProphets && !isLearn && !isAdhkar && !isBooks && !isHome);
   if (isHome) {
     stop();
     scrollTo(0, 0);
@@ -273,6 +279,13 @@ async function route() {
   if (isAdhkar) {
     stop();
     return showAdhkar();
+  }
+  if (isBooks) {
+    stop();
+    document.title = 'Books · Fahm';
+    $('#books').innerHTML ||= booksHtml(esc);
+    scrollTo(0, 0);
+    return;
   }
   if (isAsk) {
     stop();
