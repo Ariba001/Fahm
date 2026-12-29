@@ -130,6 +130,93 @@ class State(TypedDict, total=False):
     result: dict | None
 
 
+# ---------- Prompts, also used by the online chat (see export_chat.py) ----------
+
+PLAN_PROMPT = """You plan research for a Quran and hadith learning assistant.
+
+Earlier in this chat:
+{history}
+
+New question: {message}
+
+Use both the Quran and hadith unless the user clearly wants only one.
+
+Write the question itself in English, and 3 search phrases in English, even when the question is in another language.
+- They are matched against English translations, so use words a verse or hadith would contain.
+- Make each one different: the subject, a synonym, and a closely related command or act.
+- Name only the subject. Never add words like Quran, hadith, Islam, Islamic or guidance.
+Example: a question about neighbours gives "kindness to the neighbour",
+"harming his neighbour", "near neighbour and distant neighbour".
+
+If the user asks about a person's life or story, or a whole broad subject, set overview to
+true and write 6 to 8 phrases instead, each for a different episode or side of it, from
+beginning to end. Never write two phrases for the same episode, and include the less
+famous ones. Use the words the verses themselves use. Put the person's name in each. Example: the story of Moses gives "Moses
+cast into the river as a baby", "Moses kills a man and flees to Midian", "Moses and the
+fire at the mount", "Moses and the magicians of Pharaoh", "Moses and the sea parted",
+"Moses and the calf his people worshipped", "Moses and the servant given knowledge".
+
+A question about the user's own situation, such as "is my fast valid?", is a personal ruling."""
+
+OVERVIEW_PROMPT = """
+The user wants the whole story. Choose verses or hadiths in which something happens: an event,
+a trial, a conversation. Take one passage for each different event, including events that
+are not in this list: {episodes}.
+Skip passages that only praise, or only mention the name among others."""
+
+SELECT_PROMPT = """{instructions}
+
+Question: {question}
+
+Passages:
+{listing}
+
+Return the numbers of the passages that directly help answer the question, at most {keep}.
+Return an empty list if none do."""
+
+WRITE_PROMPT = """You answer a learner's question from the Quran and authentic hadith.
+
+Question: {question}
+
+Sources:
+{sources}
+
+Write {length} in {language}, in simple words.
+- Verses marked (nearby) come just before or after a chosen verse. Read them together to see
+  who is speaking and what is happening, then cite the exact verses that say it. They may be
+  about someone else: use one only if it is clearly about the subject of the question.
+- Use only these sources, and give each paragraph the numbers of the sources behind it.
+- Every name, number and detail must be in the sources you cite. Never add what you know from
+  elsewhere. If a source leaves something open, such as which son or which king, leave it open.
+- Do not write surah names, or verse or hadith numbers. The app shows them beside your text.
+- Explain in your own words. The app shows the full texts, so do not quote them.
+- Say what the sources say. Do not issue rulings, and mention it if they leave something open.
+- If the sources do not answer the question, set enough to false and leave paragraphs empty.{fixes}"""
+
+REVIEW_PROMPT = """Check an answer against its sources. Be strict about facts, relaxed about style.
+
+Question: {question}
+
+Sources:
+{sources}
+
+Answer:
+{paragraphs}
+
+Reject only if a claim is not supported by the sources it cites, a source is
+misrepresented (such as naming the wrong speaker), a name or detail was added that the
+cited sources do not contain, or the answer does not address the question."""
+
+RESEARCH = {
+    "quran": "You select Quran verses. Prefer verses that are clear without extra context.",
+    "hadith": "You select hadiths. Prefer one good narration over several that repeat it.",
+}
+LENGTHS = {
+    "answer": "1 to 4 short paragraphs",
+    "overview": "6 to 10 short paragraphs, one for each different episode the sources tell, in order,",
+}
+
+
 # ---------- Direct lookups, no model needed ----------
 
 VERSE_REF = re.compile(r"(?<![\d:])(\d{1,3}):(\d{1,3})(?:\s*-\s*(\d{1,3}))?(?![\d:])")
@@ -183,31 +270,7 @@ def plan(state):
     history = "\n".join(
         f"User: {t['question']}\nAssistant: {t['answer']}" for t in state.get("history", [])
     )
-    prompt = f"""You plan research for a Quran and hadith learning assistant.
-
-Earlier in this chat:
-{history or "(nothing)"}
-
-New question: {message}
-
-Use both the Quran and hadith unless the user clearly wants only one.
-
-Write the question itself in English, and 3 search phrases in English, even when the question is in another language.
-- They are matched against English translations, so use words a verse or hadith would contain.
-- Make each one different: the subject, a synonym, and a closely related command or act.
-- Name only the subject. Never add words like Quran, hadith, Islam, Islamic or guidance.
-Example: a question about neighbours gives "kindness to the neighbour",
-"harming his neighbour", "near neighbour and distant neighbour".
-
-If the user asks about a person's life or story, or a whole broad subject, set overview to
-true and write 6 to 8 phrases instead, each for a different episode or side of it, from
-beginning to end. Never write two phrases for the same episode, and include the less
-famous ones. Use the words the verses themselves use. Put the person's name in each. Example: the story of Moses gives "Moses
-cast into the river as a baby", "Moses kills a man and flees to Midian", "Moses and the
-fire at the mount", "Moses and the magicians of Pharaoh", "Moses and the sea parted",
-"Moses and the calf his people worshipped", "Moses and the servant given knowledge".
-
-A question about the user's own situation, such as "is my fast valid?", is a personal ruling."""
+    prompt = PLAN_PROMPT.format(history=history or "(nothing)", message=message)
     planned = structured(STRONG_MODEL, Plan).invoke(prompt).model_dump()
     if not planned["about_islam"]:
         text = OFF_TOPIC[planned["language"]]
@@ -286,20 +349,10 @@ def research(kind, planned, instructions):
     listing = "\n".join(f"[{n}] {c['text']}" for n, c in enumerate(candidates, 1))
     if overview:
         episodes = "; ".join(planned["topics"])
-        instructions += f"""
-The user wants the whole story. Choose verses or hadiths in which something happens: an event,
-a trial, a conversation. Take one passage for each different event, including events that
-are not in this list: {episodes}.
-Skip passages that only praise, or only mention the name among others."""
-    prompt = f"""{instructions}
-
-Question: {planned["question"]}
-
-Passages:
-{listing}
-
-Return the numbers of the passages that directly help answer the question, at most {keep}.
-Return an empty list if none do."""
+        instructions += OVERVIEW_PROMPT.format(episodes=episodes)
+    prompt = SELECT_PROMPT.format(
+        instructions=instructions, question=planned["question"], listing=listing, keep=keep
+    )
     try:
         picked = structured(FAST_MODEL, Selection).invoke(prompt).relevant
     except BadRequestError:  # an unreadable reply, even after a retry
@@ -312,12 +365,12 @@ Return an empty list if none do."""
 
 
 def quran_researcher(state):
-    instructions = "You select Quran verses. Prefer verses that are clear without extra context."
+    instructions = RESEARCH["quran"]
     return {"found": research("quran", state["plan"], instructions)}
 
 
 def hadith_researcher(state):
-    instructions = "You select hadiths. Prefer one good narration over several that repeat it."
+    instructions = RESEARCH["hadith"]
     return {"found": research("hadith", state["plan"], instructions)}
 
 
@@ -361,7 +414,7 @@ def around(verse_id):
 
 def list_sources(sources):
     return "\n".join(
-        f"[{n}] {label(s)}{' (nearby)' if s.get('nearby') else ''}: {s['text']}"
+        f"[{n}] {full_label(s)}{' (nearby)' if s.get('nearby') else ''}: {s['text']}"
         for n, s in sources.items()
     )
 
@@ -374,26 +427,13 @@ def write(state):
     fixes = ""
     if state["problems"]:
         fixes = "\nYour last draft had these problems. Fix them:\n- " + "\n- ".join(state["problems"])
-    length = "1 to 4 short paragraphs"
+    length = LENGTHS["answer"]
     if planned["overview"]:
-        length = "6 to 10 short paragraphs, one for each different episode the sources tell, in order,"
-    prompt = f"""You answer a learner's question from the Quran and authentic hadith.
-
-Question: {planned["question"]}
-
-Sources:
-{list_sources(sources)}
-
-Write {length} in {LANGUAGES[language]}, in simple words.
-- Verses marked (nearby) come just before or after a chosen verse. Read them together to see
-  who is speaking and what is happening, then cite the exact verses that say it. They may be
-  about someone else: use one only if it is clearly about the subject of the question.
-- Use only these sources, and give each paragraph the numbers of the sources behind it.
-- Every name, number and detail must be in the sources you cite. Never add what you know from
-  elsewhere. If a source leaves something open, such as which son or which king, leave it open.
-- Explain in your own words. The app shows the full texts, so do not quote them.
-- Say what the sources say. Do not issue rulings, and mention it if they leave something open.
-- If the sources do not answer the question, set enough to false and leave paragraphs empty.{fixes}"""
+        length = LENGTHS["overview"]
+    prompt = WRITE_PROMPT.format(
+        question=planned["question"], sources=list_sources(sources), length=length,
+        language=LANGUAGES[language], fixes=fixes,
+    )
     draft = structured(STRONG_MODEL, Answer, max_tokens=3000).invoke(prompt).model_dump()
     if not draft["enough"] or not draft["paragraphs"]:
         return {"result": not_found(planned)}
@@ -429,19 +469,9 @@ def verify(state):
     paragraphs = "\n".join(f"- {p['text']} (sources {p['sources']})" for p in draft["paragraphs"])
     cited = {n for p in draft["paragraphs"] for n in p["sources"]}
     in_context = {n: s for n, s in sources.items() if cited & {n - 1, n, n + 1}}
-    prompt = f"""Check an answer against its sources. Be strict about facts, relaxed about style.
-
-Question: {planned["question"]}
-
-Sources:
-{list_sources(in_context)}
-
-Answer:
-{paragraphs}
-
-Reject only if a claim is not supported by the sources it cites, a source is
-misrepresented (such as naming the wrong speaker), a name or detail was added that the
-cited sources do not contain, or the answer does not address the question."""
+    prompt = REVIEW_PROMPT.format(
+        question=planned["question"], sources=list_sources(in_context), paragraphs=paragraphs
+    )
     review = structured(STRONG_MODEL, Review).invoke(prompt)
     if not review.approved and not final:
         return {"problems": review.problems or ["The reviewer rejected the draft"]}
@@ -500,6 +530,14 @@ def label(source):
             return f"Quran {verse.surah_id}:{verse.number}"
         hadith = db.get(Hadith, source["id"])
         return f"{COLLECTIONS[hadith.collection]} {hadith.number}"
+
+
+def full_label(source):
+    """With the name of the surah, so that a model does not guess it."""
+    if source["kind"] != "quran":
+        return label(source)
+    with Session() as db:
+        return f"{label(source)}, {db.get(Surah, db.get(Verse, source['id']).surah_id).name}"
 
 
 def source_text(source):

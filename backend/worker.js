@@ -4,7 +4,13 @@
    Client Secret never reaches a browser. It gives only what the site shows, and only to the site.
 
      GET /verses/by_chapter/2?language=hi&page=6    fifty verses
-     GET /verses/by_key/2:255?language=hi           one verse */
+     GET /verses/by_key/2:255?language=hi           one verse
+     POST /chat { message, history, key? }          an answer, as one JSON object on each line
+
+   The chat uses our free Groq key until the free questions of the day are used up, or the
+   visitor's own key. A visitor's key is passed on to Groq, and never saved or logged. */
+
+import { Stop, answerQuestion } from './chat.js';
 
 const TRANSLATIONS = { en: 20, ur: 234, hi: 122 }; // the same as in ingest.py
 const RECITER = 7;
@@ -125,21 +131,111 @@ async function answer(request, env, ctx) {
   return { verse: verses.find((v) => v.verse_number === Number(verse)) };
 }
 
-export default {
-  async fetch(request, env, ctx) {
-    const origin = request.headers.get('Origin');
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Origin' };
-    const reply = (status, body, more) => new Response(JSON.stringify(body), { status, headers: { ...headers, ...more } });
-    // This is the backend of one site, not a public API.
-    if (!env.SITES.split(' ').includes(origin)) return reply(403, { message: 'Only for the Fahm site' });
-    headers['Access-Control-Allow-Origin'] = origin;
-    if (request.method !== 'GET') return reply(405, { message: 'Only GET' }, { Allow: 'GET' });
+/* ---------- The chat ---------- */
+
+const GROQ = 'https://api.groq.com/openai/v1/chat/completions';
+const LONGEST_REQUEST = 12_000; // characters
+
+const isText = (value, longest) => typeof value === 'string' && value.trim() !== '' && value.length <= longest;
+
+async function readQuestion(request) {
+  const text = await request.text();
+  if (text.length > LONGEST_REQUEST) throw new Problem(413, 'The question is too long');
+  let body;
+  try { body = JSON.parse(text); } catch { throw new Problem(422, 'Not a question'); }
+  const { message, history = [], key = null } = body ?? {};
+  if (!isText(message, 500)) throw new Problem(422, 'Write a question of up to 500 characters');
+  if (!Array.isArray(history) || history.length > 3 || !history.every((t) => isText(t?.question, 500) && isText(t?.answer, 400))) throw new Problem(422, 'Not a conversation');
+  if (key !== null && !(isText(key, 200) && /^[\w-]+$/.test(key))) throw new Problem(422, 'This is not a Groq key');
+  return { message: message.trim(), history, key };
+}
+
+/* One more question today for this name, unless the limit is reached. */
+async function countOne(db, day, who, most) {
+  const row = await db.prepare(`INSERT INTO used (day, who, count) VALUES (?1, ?2, 1)
+    ON CONFLICT (day, who) DO UPDATE SET count = count + 1 WHERE count < ?3 RETURNING count`).bind(day, who, most).first();
+  return row?.count ?? null;
+}
+
+/* Visitors are counted under a scrambled name that changes every day, so no address is saved. */
+async function visitorName(env, day, address) {
+  const network = address.includes(':') ? address.split(':').slice(0, 4).join(':') : address; // one home has many IPv6 addresses
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${day} ${env.GROQ_API_KEY} ${network}`)));
+  return [...bytes.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function allowFree(env, request) {
+  if (!env.GROQ_API_KEY) throw new Stop('Free questions are not switched on. You can use your own free Groq key.', { limit: true });
+  const day = new Date().toISOString().slice(0, 10);
+  const visitor = await visitorName(env, day, request.headers.get('CF-Connecting-IP') ?? '');
+  // The visitor comes first, so that someone over their own limit does not use up everyone's.
+  if (!await countOne(env.CHAT, day, visitor, Number(env.FREE_EACH))) {
+    throw new Stop(`You have asked your ${env.FREE_EACH} free questions for today. Come back tomorrow, or use your own free Groq key.`, { limit: true });
+  }
+  const total = await countOne(env.CHAT, day, 'everyone', Number(env.FREE_TOTAL));
+  if (!total) throw new Stop('Today’s free questions are used up. Come back tomorrow, or use your own free Groq key.', { limit: true });
+  if (total === 1) await env.CHAT.prepare('DELETE FROM used WHERE day < ?').bind(day).run();
+}
+
+async function chat(request, env, ctx, headers) {
+  const { message, history, key } = await readQuestion(request);
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const encoder = new TextEncoder();
+  const send = (event) => writer.write(encoder.encode(`${JSON.stringify(event)}\n`)); // fails when the visitor has left
+  const work = async () => {
     try {
-      return reply(200, await answer(request, env, ctx), { 'Cache-Control': `private, max-age=${KEEP_IN_BROWSER}` });
+      const result = await answerQuestion({ message, history }, {
+        db: env.CHAT, key: key ?? env.GROQ_API_KEY, own: key !== null, url: env.GROQ_URL ?? GROQ, send,
+        allow: () => (key === null ? allowFree(env, request) : null),
+      });
+      await send({ result });
     } catch (error) {
-      if (!(error instanceof Problem) || error.status === 502) console.error(error.message);
-      const wait = error.wait ? { 'Retry-After': String(error.wait) } : {};
-      return reply(error.status ?? 502, { message: error.status ? error.message : 'Something went wrong' }, { 'Cache-Control': 'no-store', ...wait });
+      if (!(error instanceof Stop)) console.error('chat', error?.message);
+      const event = error instanceof Stop ? { error: error.message, ...error.more } : { error: 'The answer could not be completed. Wait a minute and try again.' };
+      await send(event).catch(() => {});
     }
-  },
-};
+    await writer.close().catch(() => {});
+  };
+  ctx.waitUntil(work());
+  return new Response(readable, { headers: { ...headers, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+async function respond(request, env, ctx, isChatRoom = false) {
+  const origin = request.headers.get('Origin');
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Origin' };
+  const reply = (status, body, more) => new Response(JSON.stringify(body), { status, headers: { ...headers, ...more } });
+  // This is the backend of one site, not a public API.
+  if (!env.SITES.split(' ').includes(origin)) return reply(403, { message: 'Only for the Fahm site' });
+  headers['Access-Control-Allow-Origin'] = origin;
+  const isChat = new URL(request.url).pathname === '/chat';
+  const method = isChat ? 'POST' : 'GET';
+  if (isChat && request.method === 'OPTIONS') { // browsers ask this before they send a question
+    return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
+  }
+  if (request.method !== method) return reply(405, { message: `Only ${method}` }, { Allow: method });
+  try {
+    if (isChatRoom) return await chat(request, env, ctx, headers);
+    if (isChat) return await env.CHATS.get(env.CHATS.newUniqueId()).fetch(request);
+    return reply(200, await answer(request, env, ctx), { 'Cache-Control': `private, max-age=${KEEP_IN_BROWSER}` });
+  } catch (error) {
+    if (!(error instanceof Problem) || error.status === 502) console.error(error.message);
+    const wait = error.wait ? { 'Retry-After': String(error.wait) } : {};
+    return reply(error.status ?? 502, { message: error.status ? error.message : 'Something went wrong' }, { 'Cache-Control': 'no-store', ...wait });
+  }
+}
+
+/* Answers one question. A Worker may compute for 10 ms on the free plan, which is too short for
+   the chat, and an object like this one for 30 seconds. It is new each time and stores nothing. */
+export class ChatRoom {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  fetch(request) {
+    return respond(request, this.env, this.state, true);
+  }
+}
+
+export default { fetch: (request, env, ctx) => respond(request, env, ctx) };

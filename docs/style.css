@@ -466,7 +466,13 @@ progress::-moz-progress-bar { background: var(--violet); }
 
 /* ---------- The version without a server ---------- */
 
-.site #go-ask, .site .to-ask, .site #ask, .site #study { display: none; }
+.site #study { display: none; }
+.own-key { margin: 18px 0 4px; font-size: 15px; }
+.own-key summary { width: fit-content; color: var(--violet); font-weight: 500; cursor: pointer; }
+.own-key p { margin: 8px 0; max-width: 62ch; color: var(--soft); }
+.own-key a { color: var(--violet); }
+.own-key form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.own-key input { flex: 1 1 220px; max-width: 360px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); }
 .keep { margin-top: 32px; }
 .keep .plain { margin-right: 18px; }
 .about-page { max-width: 68ch; margin: 32px auto; padding: 0 20px 48px; }

@@ -516,7 +516,7 @@ async function askQuestion(message) {
       if (event.result) box.innerHTML = answerHtml(event.result);
     });
   } catch {
-    fail('The answer could not be loaded. Check that the server is running.');
+    fail('The answer could not be loaded. Try again in a minute.');
   }
   asking = false;
   $('#ask-form button').disabled = false;

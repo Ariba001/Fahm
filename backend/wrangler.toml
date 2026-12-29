@@ -1,6 +1,7 @@
 # Settings for Cloudflare. The Client ID and Client Secret are NOT here. They are added with:
 #   npx wrangler secret put QF_CLIENT_ID
 #   npx wrangler secret put QF_CLIENT_SECRET
+#   npx wrangler secret put GROQ_API_KEY       (for the free questions of the chat)
 name = "fahm"
 main = "worker.js"
 compatibility_date = "2026-12-01"
@@ -10,10 +11,28 @@ preview_urls = false
 [vars]
 QF_ENV = "production"
 SITES = "https://ariba001.github.io"
+# Free questions in a day: for each visitor, and for all visitors together. A question needs
+# 3 to 5 requests to the larger model, so keep FREE_TOTAL below a quarter of your daily limit.
+FREE_EACH = "5"
+FREE_TOTAL = "25"
 
 # Answers are kept here for five days. Cloudflare creates it at the first deploy.
 [[kv_namespaces]]
 binding = "VERSES"
+
+# The search texts of the chat, and the count of free questions. Filled from chat.sql.
+[[d1_databases]]
+binding = "CHAT"
+database_name = "fahm-chat"
+
+# Each question is answered in an object of its own, which has more computing time.
+[[durable_objects.bindings]]
+name = "CHATS"
+class_name = "ChatRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatRoom"]
 
 [observability]
 enabled = true

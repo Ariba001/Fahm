@@ -138,8 +138,8 @@ uv run python -m quran_tutor.meanings    # lists the meanings to check
 ## The version for GitHub Pages
 
 `docs/` is the app without a server: reading, word pages, prophets, adhkar, books and the tutor. Progress is
-kept in each visitor's browser and can be saved to a file. The chat, "Explain this word", the
-translation check and the recitation listener need the full app.
+kept in each visitor's browser and can be saved to a file. "Explain this word", the translation
+check and the recitation listener need the full app.
 
 ```
 uv run python -m quran_tutor.export_site    # rebuild docs/ after any change to the app
@@ -160,6 +160,34 @@ npx wrangler deploy                          # prints the address, for CONTENT_A
 npx wrangler secret put QF_CLIENT_ID         # asks for the value, which is not saved here
 npx wrangler secret put QF_CLIENT_SECRET
 ```
+
+### The chat on the site
+
+`backend/chat.js` follows the same steps as the chat above, with the same prompts and checks, on
+Cloudflare's free plan. No computer of ours has to be on.
+
+- **Search** uses keywords only (SQLite FTS5 in Cloudflare D1), because the full index does not
+  fit there. On the topics of `evals/` it finds a right source in the top 5 for 18 of 20 Quran
+  topics and 14 of 15 hadith topics, against 19 and 14 in the full app.
+- **Translations:** the models read Pickthall and Yusuf Ali, which are old enough to keep online.
+  Learners see the exact texts, which the page loads as usual.
+- **Computing time:** each question runs in a Durable Object, because a free Worker stops after
+  10 ms and a question needs up to 40.
+- **Free questions** use our Groq key: `FREE_EACH` a day for each visitor and `FREE_TOTAL` for
+  everyone, set in `wrangler.toml`. After that, a visitor can add a free Groq key of their own. It
+  stays in their browser and is passed on to Groq, never saved.
+- **Privacy:** questions are not saved. Visitors are counted under a scrambled name that changes
+  every day.
+
+```
+uv run python -m quran_tutor.export_chat     # makes shared.js and chat.sql from the app
+cd backend
+npx wrangler deploy                          # creates the database the first time
+npx wrangler d1 execute fahm-chat --remote --file chat.sql
+npx wrangler secret put GROQ_API_KEY         # a free key from console.groq.com
+```
+
+Run `export_chat` again after any change to the prompts in `chat_agent.py`.
 
 ## Listening to recitation
 
@@ -229,7 +257,8 @@ This page shows only exact texts, so nothing depends on a model.
 | `guards.py` | Checks on model output |
 | `llm.py` | Model settings |
 | `export_site.py`, `site/` | Builds the version for GitHub Pages |
-| `backend/worker.js` | Gives the GitHub Pages version its verses |
+| `backend/worker.js` | Gives the GitHub Pages version its verses, and counts free questions |
+| `backend/chat.js`, `export_chat.py` | The chat of the GitHub Pages version, and its data |
 | `api.py` | FastAPI endpoints and the web app |
 | `web/` | Interface in plain HTML, CSS and JavaScript |
 

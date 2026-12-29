@@ -16,6 +16,7 @@ dist/
 
 # Local data (rebuild with `uv run quran-tutor-load`)
 /data/
+/backend/chat.sql
 *.db
 *.sqlite3
 

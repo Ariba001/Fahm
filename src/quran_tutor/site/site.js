@@ -160,24 +160,116 @@ async function word(id) {
   };
 }
 
+async function hadithCard(collection, key, number, book, lang) {
+  const text = async (language) => (await download(`${HADITHS}/${language}-${collection}/${key}.json`)).hadiths[0].text.trim();
+  const [arabic, english, urdu] = await Promise.all([text('ara'), text('eng'), lang === 'ur' ? text('urd').catch(() => '') : '']);
+  return {
+    kind: 'hadith', label: `${collection === 'bukhari' ? 'Sahih al-Bukhari' : 'Sahih Muslim'} ${number}`, book, arabic,
+    text: urdu || english, text_language: urdu ? 'ur' : 'en',
+    url: number.startsWith('Introduction') ? null : `https://sunnah.com/${collection}:${number.split('.')[0]}`,
+  };
+}
+
 async function hadiths(prophet, start, lang) {
   const list = (await file('hadiths'))[prophet];
   const books = await file('hadith_books');
-  const text = async (language, collection, number) => (await download(`${HADITHS}/${language}-${collection}/${number}.json`)).hadiths[0].text.trim();
   return {
     total: list.length,
-    hadiths: await Promise.all(list.slice(start, start + HADITHS_PER_PAGE).map(async ([collection, key, number, book]) => {
-      const [arabic, english, urdu] = await Promise.all([
-        text('ara', collection, key), text('eng', collection, key), lang === 'ur' ? text('urd', collection, key).catch(() => '') : '',
-      ]);
-      return {
-        kind: 'hadith', label: `${collection === 'bukhari' ? 'Sahih al-Bukhari' : 'Sahih Muslim'} ${number}`, book: books[book], arabic,
-        text: urdu || english, text_language: urdu ? 'ur' : 'en',
-        url: number.startsWith('Introduction') ? null : `https://sunnah.com/${collection}:${number.split('.')[0]}`,
-      };
-    })),
+    hadiths: await Promise.all(list.slice(start, start + HADITHS_PER_PAGE).map(
+      ([collection, key, number, book]) => hadithCard(collection, key, number, books[book], lang),
+    )),
   };
 }
+
+/* ---------- The chat: backend/ answers with the names of its sources, and their texts are loaded here ---------- */
+
+const KEY = 'groq-key'; // the visitor's own key, only in this browser
+const REMEMBERED = 3; // questions, so that a follow-up question works
+const chats = new Map();
+
+async function chatSource(source, language) {
+  if (source.kind === 'hadith') return hadithCard(source.collection, source.key, source.number, source.book, language);
+  const lang = info.translations[language] ? language : 'en';
+  const verse = await verseAt(source.surah, source.verse, lang);
+  return {
+    kind: 'quran', label: `${surahName(source.surah)} ${source.surah}:${source.verse}`, surah: source.surah, verse: source.verse,
+    words: verse.words.map((w) => w.parts), text: verse.translation, text_language: lang, credit: verse.credit,
+  };
+}
+
+async function finishAnswer(result, message, thread) {
+  const sources = await Promise.all(result.sources.map((s) => chatSource(s, result.language).catch(() => ({ // the answer is still useful
+    ...s, label: s.kind === 'quran' ? `${surahName(s.surah)} ${s.surah}:${s.verse}` : `${s.collection === 'bukhari' ? 'Sahih al-Bukhari' : 'Sahih Muslim'} ${s.number}`,
+    words: [], arabic: '', url: null, text: 'This text could not be loaded. Check your connection, then ask again.', text_language: 'en',
+  }))));
+  const answer = result.paragraphs.map((p) => p.text).join(' ') || '(showed the requested text)';
+  chats.set(thread, [...(chats.get(thread) ?? []), { question: message, answer: answer.slice(0, 400) }].slice(-REMEMBERED));
+  return { ...result, sources };
+}
+
+/* Gives the page the same lines as the full app: { step }, { error } or { result }. */
+function chat({ message, thread }) {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    async start(page) {
+      const give = (event) => page.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      const handleLine = async (line) => {
+        const event = JSON.parse(line);
+        if (event.limit || event.key) $ownKey.open = true;
+        give(event.result ? { result: await finishAnswer(event.result, message, thread) } : event);
+      };
+      try {
+        const key = localStorage.getItem(KEY);
+        const response = await online(`${CONTENT}/chat`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, history: chats.get(thread) ?? [], ...(key && { key }) }),
+        });
+        if (!response.ok) throw new Error((await response.json()).message);
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let waiting = '';
+        let ended = false;
+        while (!ended) {
+          const { done, value = '' } = await reader.read();
+          const lines = (waiting + value).split('\n');
+          waiting = lines.pop();
+          for (const line of lines) if (line) await handleLine(line);
+          ended = done;
+        }
+      } catch (error) {
+        console.error(error);
+        give({ error: 'The answer could not be loaded. Check your connection, then try again.' });
+      }
+      page.close();
+    },
+  });
+  return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } });
+}
+
+const $ownKey = document.createElement('details');
+$ownKey.className = 'own-key';
+$ownKey.innerHTML = `
+  <summary></summary>
+  <p>Every visitor gets a few free questions each day. To ask more, make a free key at
+    <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com</a> and paste it here.
+    It is saved only in this browser. With each question it goes through our server to Groq, and we do not keep it.</p>
+  <form><input type="password" autocomplete="off" placeholder="Paste your key here" aria-label="Your Groq key" required pattern="[A-Za-z0-9_\\-]{20,200}" title="The key from console.groq.com">
+    <button class="primary">Save key</button> <button type="button" class="plain" hidden>Remove key</button></form>`;
+function showOwnKey() {
+  const saved = Boolean(localStorage.getItem(KEY));
+  $ownKey.querySelector('summary').textContent = saved ? 'Using your own Groq key' : 'Use your own free key';
+  $ownKey.querySelector('[type=button]').hidden = !saved;
+}
+$ownKey.querySelector('form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = $ownKey.querySelector('input');
+  localStorage.setItem(KEY, input.value.trim());
+  input.value = '';
+  $ownKey.open = false;
+  showOwnKey();
+});
+$ownKey.querySelector('[type=button]').addEventListener('click', () => { localStorage.removeItem(KEY); showOwnKey(); });
+document.querySelector('#chat').after($ownKey);
+showOwnKey();
 
 const tutor = once(async () => createTutor({
   course: await file('course'),
@@ -225,6 +317,7 @@ const routes = [
 async function handle(path, options) {
   const url = new URL(path, 'https://site.invalid');
   const name = url.pathname.slice('/api/'.length);
+  if (name === 'chat') return chat(JSON.parse(options.body));
   const params = { lang: 'en', start: 0, ...Object.fromEntries(url.searchParams) };
   const json = (data, status) => new Response(JSON.stringify(data ?? {}), { status, headers: { 'Content-Type': 'application/json' } });
   for (const [pattern, answer] of routes) {
@@ -242,10 +335,5 @@ async function handle(path, options) {
 }
 
 window.fetch = (path, options) => (typeof path === 'string' && path.startsWith('/api/') ? handle(path, options) : online(path, options));
-
-// The chat needs a server.
-const noChat = () => { if (location.hash === '#/ask') location.replace('#/'); };
-addEventListener('hashchange', noChat);
-noChat();
 
 await import('./app.js'); // only now, because it asks for the surahs at once
