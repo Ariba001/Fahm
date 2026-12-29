@@ -1,15 +1,22 @@
 """What the tutor teaches, and the questions it asks. No AI, everything from the database.
 
+A learner follows the course, one juz, or one dua. A dua is kept like a verse of a surah 0,
+numbered by its id, so the same questions and the same memory serve all three.
+
 A step holds only references, so a saved lesson can be shown in any language.
 """
 
 import random
 import re
+from bisect import bisect_right
 from collections import Counter
 from functools import lru_cache
+from pathlib import Path
+from unicodedata import normalize
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, select, tuple_
 
+from . import adhkar
 from .db import Session, Surah, Translation, Verse, Word, WordMeaning
 from .symbols import LETTERS, with_families
 
@@ -26,6 +33,8 @@ VERSES = [
 LAST = [*range(104, 92, -1)]
 SURAHS = FIRST + LAST  # taught in full
 OPTIONS = 4
+DUA = 0  # the surah number of the duas
+PART = 12  # a verse with more new words than this is learned in parts
 ORDER_WORDS = range(3, 13)  # a longer verse is too much to put in order
 CHECK = {"letter": 4, "read": 4, "word": 12}
 
@@ -61,42 +70,50 @@ def key_of(lemma, text, meaning="", grammar=()):
 
 
 @lru_cache(maxsize=1)
-def frequency():
-    """How often each word occurs in the whole Quran."""
+def index():
+    """{key: [ref, ...]} for the whole Quran, then the duas."""
+    found = {}
     with Session() as db:
+        negative = dict(db.execute(select(Word.id, Word.grammar).where(Word.lemma == "ما")).all())
         rows = db.execute(
-            select(Word.lemma, Word.text, WordMeaning.text)
+            select(Word.id, Word.lemma, Word.text, WordMeaning.text, Verse.surah_id, Verse.number, Word.position)
             .join(WordMeaning, WordMeaning.word_id == Word.id)
-            .where(WordMeaning.language == "en", Word.lemma.is_distinct_from("ما"))
+            .join(Verse, Verse.id == Word.verse_id)
+            .where(WordMeaning.language == "en")
+            .order_by(Verse.id, Word.position)
         )
-        counts = Counter(key_of(*row) for row in rows)
-        for text, grammar in db.execute(select(Word.text, Word.grammar).where(Word.lemma == "ما")):
-            counts[key_of("ما", text, grammar=grammar)] += 1
-        return counts
+        for i, lemma, text, meaning, *ref in rows:
+            found.setdefault(key_of(lemma, text, meaning, negative.get(i, ())), []).append(tuple(ref))
+    for verse in duas().values():
+        for word in verse:
+            found.setdefault(word["key"], []).append(word["ref"])
+    return found
 
 
 @lru_cache(maxsize=1)
-def course():
-    """{(surah, verse): [word, ...]} in teaching order."""
-    order = {part: i for i, part in enumerate([*FIRST, *VERSES, *LAST])}
+def frequency():
+    """How often each word occurs in the whole Quran."""
+    return Counter({key: sum(ref[0] != DUA for ref in refs) for key, refs in index().items()})
+
+
+def load(where):
+    """{(surah, verse): [word, ...]} in the order of the Quran."""
     with Session() as db:
         rows = db.execute(
-            select(Word, Verse.surah_id, Verse.number)
-            .join(Verse, Verse.id == Word.verse_id)
-            .where(Verse.surah_id.in_(SURAHS) | tuple_(Verse.surah_id, Verse.number).in_(VERSES))
+            select(Word, Verse.surah_id, Verse.number).join(Verse, Verse.id == Word.verse_id)
+            .where(where).order_by(Verse.id, Word.position)
         ).all()
         meanings = {}
         for m in db.scalars(
-            select(WordMeaning).where(WordMeaning.word_id.in_([w.id for w, _, _ in rows]))
+            select(WordMeaning).join(Word, Word.id == WordMeaning.word_id)
+            .join(Verse, Verse.id == Word.verse_id).where(where)
         ):
             meanings.setdefault(m.word_id, {})[m.language] = m.text
-    rows.sort(key=lambda r: (order.get(r[1], order.get((r[1], r[2]))), r[2], r[0].position))
     verses = {}
     for word, surah, number in rows:
-        ref = (surah, number, word.position)
         verses.setdefault((surah, number), []).append(
             {
-                "ref": ref,
+                "ref": (surah, number, word.position),
                 "key": key_of(word.lemma, word.text, meanings[word.id]["en"], word.grammar),
                 "root": word.root,
                 "parts": with_families(word.tajweed),
@@ -109,21 +126,111 @@ def course():
 
 
 @lru_cache(maxsize=1)
+def course():
+    """{(surah, verse): [word, ...]} in teaching order."""
+    order = {part: i for i, part in enumerate([*FIRST, *VERSES, *LAST])}
+    verses = load(Verse.surah_id.in_(SURAHS) | tuple_(Verse.surah_id, Verse.number).in_(VERSES))
+    return dict(sorted(verses.items(), key=lambda v: (order.get(v[0][0], order.get(v[0])), v[0][1])))
+
+
+# ---------- Juz ----------
+
+
+@lru_cache(maxsize=1)
+def juz_starts():
+    """[(surah, verse, how many verses), ...] for the 30 juz."""
+    with Session() as db:
+        rows = db.execute(
+            select(func.min(Verse.id), func.count()).group_by(Verse.juz).order_by(Verse.juz)
+        ).all()
+        firsts = [db.get(Verse, first) for first, _ in rows]
+        return [(v.surah_id, v.number, count) for v, (_, count) in zip(firsts, rows)]
+
+
+def juz_of(verse):
+    return bisect_right([start[:2] for start in juz_starts()], tuple(verse))
+
+
+@lru_cache(maxsize=30)
+def juz(number):
+    return load(Verse.juz == number)
+
+
+# ---------- Duas ----------
+
+
+@lru_cache(maxsize=1)
+def dua_details():
+    """{id: dua}, in the order of the adhkar page."""
+    return {d["id"]: {**d, "group": g["title"]} for g in adhkar.collection() for d in g["duas"]}
+
+
+@lru_cache(maxsize=1)
+def duas():
+    """{(0, id): [word, ...]}. The meanings are in dua_words.tsv."""
+    lines = Path(__file__).with_name("dua_words.tsv").read_text("utf-8").splitlines()
+    glossary = {}
+    for line in lines:
+        if not line.startswith("#"):
+            text, *rest = line.split("\t")
+            glossary[normalize("NFC", text)] = rest
+    with Session() as db:
+        roots = dict(db.execute(select(Word.lemma, Word.root).where(Word.lemma.in_({r[4] for r in glossary.values()}))).all())
+    verses = {}
+    for number, dua in dua_details().items():
+        texts = [t for t in (token.strip("،.") for token in dua["arabic"].split()) if re.search(r"[\u0621-\u064a\u0671]", t)]
+        for position, text in enumerate(texts, 1):
+            say, en, ur, hi, lemma = glossary[normalize("NFC", text)]
+            own = lemma.startswith("+")
+            verses.setdefault((DUA, number), []).append(
+                {
+                    "ref": (DUA, number, position),
+                    "key": lemma if own else key_of(lemma, re.sub("ي$", "ى", re.sub(r"[\u064b-\u0652]+$", "", text)), en),
+                    "root": lemma if own else roots.get(lemma),
+                    "parts": [[text, None]],
+                    "say": say,
+                    "audio": None,
+                    "meanings": {"en": en, "ur": ur, "hi": hi},
+                }
+            )
+    return verses
+
+
+# ---------- Finding words ----------
+
+
+@lru_cache(maxsize=1)
 def words():
     """{ref: word} for the whole course."""
     return {w["ref"]: w for verse in course().values() for w in verse}
 
 
+def words_of(verse):
+    """The words of any verse or dua. KeyError if there is no such verse."""
+    verse = tuple(verse)
+    if verse[0] == DUA:
+        return duas()[verse]
+    return course().get(verse) or juz(juz_of(verse))[verse]
+
+
+def exists(verse):
+    try:
+        return bool(words_of(verse))
+    except KeyError:
+        return False
+
+
 def find(ref):
-    return words()[tuple(ref)]
+    ref = tuple(ref)
+    return words().get(ref) or words_of(ref[:2])[ref[2] - 1]
 
 
 def places(key, verses=None):
-    """Where a word occurs, in all of the course or only in some verses."""
+    """Where a word occurs, everywhere or only in some verses. Places in the course come first."""
     return [
         w["ref"] for v, ws in course().items() if verses is None or v in verses
         for w in ws if w["key"] == key
-    ]
+    ] or [ref for ref in index().get(key, []) if verses is None or ref[:2] in verses]
 
 
 # ---------- Questions ----------
@@ -169,7 +276,7 @@ def ask_word(kind, ref, mixed_up=(), verse=None):
 
 def ask_order(verse):
     """Put the meanings in the order of the Arabic words."""
-    right = [w["ref"][2] for w in course()[verse]]
+    right = [w["ref"][2] for w in words_of(verse)]
     shuffled = right[:]
     while shuffled == right:
         random.shuffle(shuffled)
@@ -177,21 +284,31 @@ def ask_order(verse):
 
 
 def verse_steps(verse, known, mixed_up, recite=False):
-    """Listen, learn the words, answer questions, build the meaning, compare the tarjuma."""
+    """Listen, learn the words, answer questions, build the meaning, compare the tarjuma.
+
+    A verse with very many new words is learned in parts. Only the last part ends with the
+    tarjuma, and the verse is not finished before that."""
     first = {}  # each different word once
-    for word in course()[verse]:
+    for word in words_of(verse):
         first.setdefault(word["key"], word)
+    every = [w["ref"] for w in first.values()]
     new = [w["ref"] for k, w in first.items() if k not in known]
-    # A verse seen before is taught again in full, because it was not understood.
-    quiz = new or [w["ref"] for w in first.values()]
+    part = len(new) > PART
+    new = new[:PART]
+    # A verse seen before is taught again, because it was not understood.
+    quiz = new or random.sample(every, min(len(every), PART))
     steps = [{"kind": "listen", "verse": verse}, {"kind": "words", "verse": verse, "refs": new}]
+    if part:
+        steps[1]["until"] = new[-1][2]
     steps += [ask_word("meaning", r, mixed_up(find(r)["key"]), verse) for r in random.sample(quiz, len(quiz))]
-    if gaps := [r for r in quiz if find(r)["root"]] or [w["ref"] for w in first.values() if w["root"]]:
+    if part:
+        return steps
+    if gaps := [r for r in quiz if find(r)["root"]] or [r for r in every if find(r)["root"]]:
         ref = random.choice(gaps)
         steps.append(ask_word("gap", ref, mixed_up(find(ref)["key"]), verse))
-    if len(course()[verse]) in ORDER_WORDS:
+    if len(words_of(verse)) in ORDER_WORDS:
         steps.append(ask_order(verse))
-    if recite:
+    if recite and verse[0] != DUA:
         steps.append({"kind": "recite", "verse": verse})
     return [*steps, {"kind": "tarjuma", "verse": verse}]
 
@@ -203,7 +320,7 @@ def is_right(step, answer):
             step["options"][answer]
         ) == tuple(step["ref"])
     if step["kind"] == "order":
-        verse = course()[tuple(step["verse"])]
+        verse = words_of(step["verse"])
         if not isinstance(answer, list) or sorted(answer) != sorted(step["options"]):
             return False
         # Words with the same meaning may be swapped.
@@ -220,6 +337,11 @@ def surah_name(surah):
         return db.get(Surah, surah).name
 
 
+def label(verse):
+    surah, number = verse
+    return dua_details()[number]["title"] if surah == DUA else f"{surah_name(surah)} {surah}:{number}"
+
+
 def show_word(ref, lang):
     word = find(ref)
     return {
@@ -233,23 +355,21 @@ def show_word(ref, lang):
 
 def show_verse(verse, lang):
     surah, number = verse
+    shown = {
+        "surah": surah,
+        "number": number,
+        "label": label(verse),
+        "words": [{"position": w["ref"][2], **show_word(w["ref"], lang)} for w in words_of(verse)],
+    }
+    if surah == DUA:
+        return {**shown, "audio": None, "translation": dua_details()[number][lang], "credit": None}
     with Session() as db:
         row, translation = db.execute(
             select(Verse, Translation)
             .join(Translation, Translation.verse_id == Verse.id)
             .where(Verse.surah_id == surah, Verse.number == number, Translation.language == lang)
         ).one()
-    return {
-        "surah": surah,
-        "number": number,
-        "label": f"{surah_name(surah)} {surah}:{number}",
-        "audio": row.audio_url,
-        "translation": translation.text,
-        "credit": translation.source,
-        "words": [
-            {"position": w["ref"][2], **show_word(w["ref"], lang)} for w in course()[tuple(verse)]
-        ],
-    }
+    return {**shown, "audio": row.audio_url, "translation": translation.text, "credit": translation.source}
 
 
 def show(step, lang):
@@ -261,12 +381,12 @@ def show(step, lang):
         # Every word of the verse: one seen before can have another form and meaning here.
         new = {tuple(r) for r in step["refs"]}
         shown["words"] = [
-            {**show_word(w["ref"], lang), "seen": w["ref"] not in new} for w in course()[tuple(step["verse"])]
+            {**show_word(w["ref"], lang), "seen": w["ref"] not in new} for w in words_of(step["verse"])[: step.get("until")]
         ]
     if kind in ("meaning", "recall", "gap"):
         word = show_word(step["ref"], lang)
-        surah, number, position = step["ref"]
-        shown["from"] = f"{surah_name(surah)} {surah}:{number}"
+        position = step["ref"][2]
+        shown["from"] = label(step["ref"][:2])
         # The question must not carry its own answer.
         if kind == "meaning":
             shown["word"] = {k: word[k] for k in ("parts", "say", "audio")}
@@ -282,7 +402,7 @@ def show(step, lang):
             del shown["verse"]
             shown["of_verse"] = True  # so that the verse can be skipped
     if kind == "order":
-        verse = course()[tuple(step["verse"])]
+        verse = words_of(step["verse"])
         shown["options"] = [
             {"position": p, "meaning": verse[p - 1]["meanings"][lang]} for p in step["options"]
         ]

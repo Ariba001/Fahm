@@ -15,12 +15,15 @@ Learn to read, pronounce and understand the Quran, word by word.
 - **Ask:** a chatbot that answers from the Quran, Sahih al-Bukhari and Sahih Muslim,
   always with its sources, in English, Urdu, Hindi or Arabic
 - **Learn:** a tutor that teaches the Quran with its meaning, remembers which words you know
-  and brings each one back before you forget it, in English, Urdu or Hindi
+  and brings each one back before you forget it, in English, Urdu or Hindi. Follow the course, any juz or
+  any dua: they share one memory, and each keeps its own unfinished lesson
 - **Recite:** listens to your recitation and shows which letters, vowels or words were different,
   with a tip for making the right sound
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the
   passages that tell it, with the hadiths that speak of him. No AI is involved
-- **Adhkar:** 24 duas and azkar in Arabic, Roman, English and Hindi, each with its source
+- **Adhkar:** 25 duas and azkar in Arabic, Roman, English, Urdu and Hindi, each with its source
+- **Namaz:** how to pray, step by step, with the meaning of everything recited in English, Urdu and Hindi.
+  The steps are in `web/namaz.js`, and the tests compare the Arabic with the Quran, Bukhari and Muslim
 - **Names:** the 99 names of Allah with their meanings in English, Urdu and Hindi, and their sound.
   The nasheed plays from YouTube. The list is in `web/names.js`
 - **Books:** the Quran, tafsir and hadith books behind the references, to read online or as PDFs.
@@ -143,7 +146,7 @@ uv run python -m quran_tutor.meanings    # lists the meanings to check
 
 ## The version for GitHub Pages
 
-`docs/` is the app without a server: reading, word pages, prophets, adhkar, names, books and the tutor. Progress is
+`docs/` is the app without a server: reading, word pages, prophets, adhkar, namaz, names, books and the tutor. Progress is
 kept in each visitor's browser and can be saved to a file. "Explain this word", the translation
 check and the recitation listener need the full app.
 
@@ -255,7 +258,8 @@ This page shows only exact texts, so nothing depends on a model.
 | `chat_agent.py` | The LangGraph chat workflow |
 | `meanings.py`, `meanings.tsv` | Corrections to the word meanings |
 | `translation_check.py` | Compares a learner's own translation with the verse |
-| `lessons.py` | The course, its questions and the level check |
+| `lessons.py` | The course, the juz and the duas, their questions and the level check |
+| `dua_words.tsv` | The meaning of every word in the duas |
 | `recitation.py` | Compares a recording with the sounds of a verse |
 | `tutor.py` | The learner's memory, the lesson graph and progress |
 | `prophets.py`, `prophets.toml` | The prophets' stories and where they are told |

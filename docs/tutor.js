@@ -4,6 +4,7 @@ import { letterName, letterTip, mountReciter, onCarrier } from './recite.js';
 
 const TEXT = {
   en: {
+    shared: 'Everything you learn counts everywhere. You can switch at any time and carry on where you stopped.', byCourse: 'Course', byJuz: 'By juz', byDua: 'By dua', chooseJuz: 'Choose a juz', chooseDua: 'Choose a dua', startedTag: 'started', learnedTag: 'learned', finishedJuz: 'You have learned every verse of this juz. Choose another one.', finishedDua: 'You have learned every dua here. Choose any of them to practise it again.', listenDua: 'Read the words slowly', wordsDua: 'Words in this dua', skipVerseDua: 'Skip this dua', tarjumaDua: 'Say the meaning of this dua in your own words', startedList: 'More of these next time', now: 'Learning now', from: 'from', juz: 'Juz',
     title: 'Learn the Quran with its meaning',
     intro: 'Short daily lessons. You start with Al-Fatihah and the last ten surahs, learn each word, then build the meaning of the verse yourself.',
     check: 'Find my level', checkNote: 'About 3 minutes. If you are not sure, say so.', beginner: 'I am a complete beginner',
@@ -24,6 +25,7 @@ const TEXT = {
     back: 'See my progress', failed: 'This could not be loaded. Check that the server is running.', retry: 'Try again', credit: 'Translation',
   },
   ur: {
+    shared: 'آپ جو کچھ سیکھتے ہیں وہ ہر جگہ شمار ہوتا ہے۔ جب چاہیں بدلیں اور وہیں سے جاری رکھیں جہاں رکے تھے۔', byCourse: 'کورس', byJuz: 'پارے سے', byDua: 'دعا سے', chooseJuz: 'پارہ چنیں', chooseDua: 'دعا چنیں', startedTag: 'جاری', learnedTag: 'یاد ہے', finishedJuz: 'آپ نے اس پارے کی تمام آیات سیکھ لی ہیں۔ کوئی اور پارہ چنیں۔', finishedDua: 'آپ نے یہاں کی تمام دعائیں سیکھ لی ہیں۔ دوبارہ مشق کے لیے کوئی بھی چنیں۔', listenDua: 'الفاظ آہستہ آہستہ پڑھیں', wordsDua: 'اس دعا کے الفاظ', skipVerseDua: 'یہ دعا چھوڑیں', tarjumaDua: 'اس دعا کا مطلب اپنے الفاظ میں بیان کریں', startedList: 'ان کا باقی حصہ اگلی بار', now: 'ابھی سیکھ رہے ہیں', from: 'شروع', juz: 'پارہ',
     title: 'قرآن ترجمے کے ساتھ سیکھیں',
     intro: 'روزانہ کے چھوٹے سبق۔ آپ سورۃ الفاتحہ اور آخری دس سورتوں سے شروع کریں گے، ہر لفظ سیکھیں گے، پھر آیت کا مطلب خود بنائیں گے۔',
     check: 'میری سطح معلوم کریں', checkNote: 'تقریباً 3 منٹ۔ اگر یقین نہ ہو تو بتا دیں۔', beginner: 'میں بالکل شروع سے سیکھنا چاہتا/چاہتی ہوں',
@@ -44,6 +46,7 @@ const TEXT = {
     back: 'میری پیش رفت دیکھیں', failed: 'یہ لوڈ نہیں ہو سکا۔ دیکھیں کہ سرور چل رہا ہے۔', retry: 'دوبارہ کوشش کریں', credit: 'ترجمہ',
   },
   hi: {
+    shared: 'आप जो कुछ सीखते हैं वह हर जगह गिना जाता है। जब चाहें बदलें और वहीं से जारी रखें जहाँ रुके थे।', byCourse: 'कोर्स', byJuz: 'पारे से', byDua: 'दुआ से', chooseJuz: 'पारा चुनें', chooseDua: 'दुआ चुनें', startedTag: 'जारी', learnedTag: 'याद है', finishedJuz: 'आपने इस पारे की सभी आयतें सीख ली हैं। कोई और पारा चुनें।', finishedDua: 'आपने यहाँ की सभी दुआएँ सीख ली हैं। दोबारा अभ्यास के लिए कोई भी चुनें।', listenDua: 'शब्द धीरे-धीरे पढ़ें', wordsDua: 'इस दुआ के शब्द', skipVerseDua: 'यह दुआ छोड़ें', tarjumaDua: 'इस दुआ का मतलब अपने शब्दों में बताएँ', startedList: 'इनका बाक़ी हिस्सा अगली बार', now: 'अभी सीख रहे हैं', from: 'शुरू', juz: 'पारा',
     title: 'क़ुरआन तर्जुमे के साथ सीखें',
     intro: 'रोज़ के छोटे सबक़। आप सूरह अल-फ़ातिहा और आख़िरी दस सूरतों से शुरू करेंगे, हर शब्द सीखेंगे, फिर आयत का मतलब ख़ुद बनाएँगे।',
     check: 'मेरा स्तर जाँचें', checkNote: 'क़रीब 3 मिनट। अगर यक़ीन न हो तो बता दें।', beginner: 'मैं बिल्कुल शुरू से सीखना चाहता/चाहती हूँ',
@@ -79,6 +82,7 @@ export function createTutor({ page, get, esc, arabic, settings }) {
   const hear = (url) => (url ? `<button class="plain" data-hear="${esc(url)}">${esc(t().hear)}</button>` : '');
   const showsSay = () => !home?.learner?.reads;
   let home = null;
+  let tab = null; // the list that is open: course, juz or dua
 
   async function send(path, body) {
     const response = await fetch(`${path}?lang=${settings.lang}`, {
@@ -115,19 +119,29 @@ export function createTutor({ page, get, esc, arabic, settings }) {
     sound.pause();
     view = check = null;
     home = await get(`/api/tutor?lang=${settings.lang}`);
+    paintHome();
+  }
+
+  function paintHome() {
     const s = t();
+    tab ??= home.path.kind;
     if (!home.learner && !home.open_lesson) {
       return paint(`<h1>${esc(s.title)}</h1><p class="lead">${esc(s.intro)}</p>
+        ${picker(s)}
         <button class="primary" data-do="check">${esc(s.check)}</button>
         <button class="plain" data-do="beginner">${esc(s.beginner)}</button>
         <p class="note">${esc(s.checkNote)}</p>${keep(s)}`);
     }
+    const { kind, number } = home.path;
+    const name = kind === 'juz' ? `${s.juz} ${number}` : kind === 'dua' ? home.duas.find((d) => d.id === number).title : s.byCourse;
+    const finished = { course: s.finished, juz: s.finishedJuz, dua: s.finishedDua }[kind];
     const label = home.open_lesson ? s.resume : !home.next_verse ? s.review : home.studied_today ? s.another : s.start;
     const canStudy = home.open_lesson || home.next_verse || home.due;
     const date = home.next_review && new Date(`${home.next_review}T12:00`).toLocaleDateString(settings.lang, { day: 'numeric', month: 'long' });
     paint(`<h1>${esc(s.title)}</h1>
       <div class="today">
-        ${home.next_verse ? `<p>${esc(s.next)}: <b dir="ltr">${esc(home.next_verse)}</b></p>` : `<p>${esc(s.finished)}</p>`}
+        ${kind === 'course' ? '' : `<p>${esc(s.now)}: <b dir="auto">${esc(name)}</b></p>`}
+        ${kind === 'dua' && home.next_verse ? '' : home.next_verse ? `<p>${esc(s.next)}: <b dir="ltr">${esc(home.next_verse)}</b></p>` : `<p>${esc(finished)}</p>`}
         ${home.due ? `<p><b>${home.due}</b> ${esc(s.due)}</p>` : date ? `<p>${esc(s.nextReview)}: ${esc(date)}</p>` : ''}
         ${canStudy ? `<button class="primary" data-do="lesson">${esc(label)}</button>` : `<p>${esc(s.nothing)}</p>`}
       </div>
@@ -136,15 +150,50 @@ export function createTutor({ page, get, esc, arabic, settings }) {
         <div><dd dir="ltr">${home.coverage}%</dd><dt>${esc(s.coverage)}</dt></div>
         <div><dd>${home.days}</dd><dt>${esc(s.days)}</dt></div>
       </dl>
-      <h2>${esc(s.surahs)}</h2>
+      ${picker(s)}
+      ${tab !== 'course' ? '' : `<h2>${esc(s.surahs)}</h2>
       <ul class="course">${home.surahs.map((x) => `<li>${x.id ? `<a href="#/${x.id}">${esc(x.name)}</a>` : `<span>${esc(s.common)}</span>`}
-        <progress max="${x.verses}" value="${x.passed}" aria-label="${esc(x.name ?? s.common)}"></progress><span dir="ltr">${x.passed}/${x.verses}</span></li>`).join('')}</ul>
+        <progress max="${x.verses}" value="${x.passed}" aria-label="${esc(x.name ?? s.common)}"></progress><span dir="ltr">${x.passed}/${x.verses}</span></li>`).join('')}</ul>`}
       ${home.skipped.length ? `<h2>${esc(s.skipped)}</h2><ul class="skipped">${home.skipped.map((v) => `<li><span dir="ltr">${esc(v.label)}</span> <button class="plain" data-unskip="${v.surah}/${v.verse}">${esc(s.learnIt)}</button></li>`).join('')}</ul>` : ''}
       ${home.sounds.length ? `<h2>${esc(s.sounds)}</h2><ul class="wordlist">${home.sounds.map((x) => `<li><span class="ar mid" lang="ar">${esc(onCarrier(x.letter))}</span>
         <div><b>${esc(letterName(settings.lang, x.letter))}</b><small>${esc(letterTip(settings.lang, x.letter))}</small><small>${esc(s.heardAs)}: ${esc(letterName(settings.lang, x.heard))}</small></div><span dir="ltr">${x.right}/${x.times}</span></li>`).join('')}</ul>` : ''}
       ${home.weak.length ? `<h2>${esc(s.weak)}</h2>${wordList(home.weak)}` : ''}
       ${home.mixed_up.length ? `<h2>${esc(s.mixed)}</h2><ul class="pairs">${home.mixed_up.map((pair) => `<li>${pair.map((w) => `<div>${ar(w.parts, 'mid')}${own(w.meaning)}</div>`).join('')}</li>`).join('')}</ul>` : ''}
       ${keep(s)}`);
+  }
+
+  /* The course, a juz or a dua. The lists for a juz and a dua are here, and the course has its own list of surahs. */
+  function picker(s) {
+    const tabs = [['course', s.byCourse], ['juz', s.byJuz], ['dua', s.byDua]];
+    const chosen = (kind, number) => (home.path.kind === kind && home.path.number === number ? 'aria-current="true"' : '');
+    const tag = (x) => (x.passed === true ? `<small>✓ ${esc(s.learnedTag)}</small>` : x.open ? `<small>${esc(s.startedTag)}</small>` : '');
+    const lists = {
+      course: () => '',
+      juz: () => `<h2>${esc(s.chooseJuz)}</h2><ul class="juz-list">${home.juz.map((x) => `<li><button data-path="juz:${x.number}" ${chosen('juz', x.number)}>
+        <b>${esc(s.juz)} ${x.number}</b><span dir="ltr">${esc(x.from)}</span><progress max="${x.verses}" value="${x.passed}" aria-label="${x.passed} / ${x.verses}"></progress>
+        <span class="count"><span dir="ltr">${x.passed}/${x.verses}</span>${tag(x)}</span></button></li>`).join('')}</ul>`,
+      dua: () => `<h2>${esc(s.chooseDua)}</h2>${[...new Set(home.duas.map((d) => d.group))].map((group) => `<h3 dir="ltr" lang="en">${esc(group)}</h3>
+        <ul class="dua-list">${home.duas.filter((d) => d.group === group).map((d) => `<li><button data-path="dua:${d.id}" ${chosen('dua', d.id)}><span dir="ltr" lang="en">${esc(d.title)}</span>${tag(d)}</button></li>`).join('')}</ul>`).join('')}`,
+    };
+    return `<div class="paths"><div class="segmented" role="group">${tabs.map(([kind, text]) => `<button data-tab="${kind}" aria-pressed="${tab === kind}">${esc(text)}</button>`).join('')}</div>
+      <p class="note">${esc(s.shared)}</p>${lists[tab]()}</div>`;
+  }
+
+  async function choose(path) {
+    const [kind, number] = path.split(':');
+    home = await send('/api/tutor/path', number ? { kind, number: +number } : { kind });
+    tab = kind;
+    paintHome();
+  }
+
+  /* The course is chosen by its tab. The other tabs open a list to choose from. */
+  async function openTab(kind) {
+    if (kind === 'course' && home.path.kind !== 'course') return choose(kind);
+    tab = kind;
+    const at = scrollY;
+    paintHome();
+    scrollTo(0, at);
+    $(`[data-tab=${kind}]`).focus({ preventScroll: true });
   }
 
   /* Without a server the progress is in this browser, so the learner can keep a copy. */
@@ -172,7 +221,7 @@ export function createTutor({ page, get, esc, arabic, settings }) {
   }
 
   const wordList = (words, uses = false) => `<ul class="wordlist">${words.map((w) => `<li>${ar(w.parts, 'mid')}
-    <div>${own(w.meaning, 'b')}${w.seen ? ` <span class="tag">${esc(t().seen)}</span>` : ''}${showsSay() ? `<i dir="ltr">${esc(w.say)}</i>` : ''}${uses ? `<small>${esc(t().uses(w.uses))}</small>` : ''}</div>${hear(w.audio)}</li>`).join('')}</ul>`;
+    <div>${own(w.meaning, 'b')}${w.seen ? ` <span class="tag">${esc(t().seen)}</span>` : ''}${showsSay() ? `<i dir="ltr">${esc(w.say)}</i>` : ''}${uses && w.uses ? `<small>${esc(t().uses(w.uses))}</small>` : ''}</div>${hear(w.audio)}</li>`).join('')}</ul>`;
 
   /* ---------- Level check ---------- */
 
@@ -218,8 +267,9 @@ export function createTutor({ page, get, esc, arabic, settings }) {
     const s = t();
     const { step } = view;
     const { kind, verse } = step;
+    const isDua = home?.path.kind === 'dua' && (verse ? verse.surah === 0 : step.of_verse);
     built = [];
-    const head = `${bar(view.number, view.total)}<h2 class="ask">${esc(s[kind])}${step.again ? ` <span class="tag">${esc(s.again)}</span>` : ''}</h2>`;
+    const head = `${bar(view.number, view.total)}<h2 class="ask">${esc((isDua && s[`${kind}Dua`]) || s[kind])}${step.again ? ` <span class="tag">${esc(s.again)}</span>` : ''}</h2>`;
     const label = verse ? `<p class="where"><b dir="ltr">${esc(verse.label)}</b> ${kind === 'gap' ? '' : hear(verse.audio)}</p>` : '';
     const go = `<button class="primary" data-answer="true">${esc(s.go)}</button>`;
     const unsure = `<button class="plain unsure" data-answer="null">${esc(s.dontKnow)}</button>`;
@@ -236,14 +286,14 @@ export function createTutor({ page, get, esc, arabic, settings }) {
         <div class="chips">${step.options.map((o) => `<button data-chip="${o.position}">${own(o.meaning)}</button>`).join('')}</div>
         <button class="primary" data-do="submit" disabled>${esc(s.submit)}</button> <button class="plain" data-do="clear">${esc(s.clear)}</button>${unsure}`,
       recite: () => `${label}${verseWords(verse, false)}<div id="recite"></div><button class="plain unsure" data-answer="true">${esc(s.go)}</button>`,
-      tarjuma: () => `${label}${verseWords(verse, false)}${home?.checks_translation ? `<textarea id="own" rows="3" maxlength="1500" dir="auto" aria-label="${esc(s.write)}" placeholder="${esc(s.write)}"></textarea>
+      tarjuma: () => `${label}${verseWords(verse, false)}${home?.checks_translation && !isDua ? `<textarea id="own" rows="3" maxlength="1500" dir="auto" aria-label="${esc(s.write)}" placeholder="${esc(s.write)}"></textarea>
         <p class="note">${esc(s.checkNote2)}</p><button class="primary" data-do="compare">${esc(s.checkIt)}</button> <div id="compared" role="status"></div>` : ''}<button class="primary" data-do="reveal">${esc(s.reveal)}</button>
-        <div id="revealed" hidden>${own(verse.translation, 'p', 'meaning')}<p class="note">${esc(s.credit)}: ${esc(verse.credit)}</p>
+        <div id="revealed" hidden>${own(verse.translation, 'p', 'meaning')}${verse.credit ? `<p class="note">${esc(s.credit)}: ${esc(verse.credit)}</p>` : ''}
         <button class="primary" data-answer="true">${esc(s.understood)}</button> <button class="plain" data-answer="false">${esc(s.unsure)}</button></div>`,
     };
     const skips = [
       ...(['listen', 'words', 'recite'].includes(kind) ? [] : [['step', s.skip]]), // these have Continue
-      ...(verse || step.of_verse ? [['verse', s.skipVerse]] : []),
+      ...(verse || step.of_verse ? [['verse', isDua ? s.skipVerseDua : s.skipVerse]] : []),
     ];
     paint(`${head}${bodies[kind]()}${skips.length ? `<p class="skips">${skips.map(([what, name]) => `<button class="plain" data-skip="${what}">${esc(name)}</button>`).join('')}</p>` : ''}`);
     if (kind === 'recite') unmount = mountReciter($('#recite'), { surah: verse.surah, verse: verse.number, words: verse.words, lang: settings.lang, esc, arabic });
@@ -310,8 +360,8 @@ export function createTutor({ page, get, esc, arabic, settings }) {
     const s = t();
     const { done } = view;
     const list = (name, items) => (items.length ? `<h2>${esc(name)}</h2><p><span dir="ltr">${items.map(esc).join(', ')}</span></p>` : '');
-    paint(`<h1>${esc(s.done)}</h1>${done.asked ? `<p class="lead">${esc(s.score(done.right, done.asked))}</p>` : (done.repeat.length || done.skipped.length ? '' : `<p class="lead">${esc(s.nothing)}</p>`)}
-      ${list(s.learned, done.passed)}${list(s.repeat, done.repeat)}${list(s.skipped, done.skipped)}
+    paint(`<h1>${esc(s.done)}</h1>${done.asked ? `<p class="lead">${esc(s.score(done.right, done.asked))}</p>` : (done.repeat.length || done.skipped.length || done.started.length ? '' : `<p class="lead">${esc(s.nothing)}</p>`)}
+      ${list(s.learned, done.passed)}${list(s.startedList, done.started)}${list(s.repeat, done.repeat)}${list(s.skipped, done.skipped)}
       ${done.missed.length ? `<h2>${esc(s.missed)}</h2>${wordList(done.missed)}` : ''}
       <button class="primary" data-do="home">${esc(s.back)}</button>`);
   }
@@ -335,18 +385,20 @@ export function createTutor({ page, get, esc, arabic, settings }) {
   page.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
-    const { hear: url, chip, answer: value, check: chosen, do: action, skip: what, unskip } = button.dataset;
+    const { hear: url, chip, answer: value, check: chosen, do: action, skip: what, unskip, path, tab: list } = button.dataset;
     if (url) { sound.src = url; sound.play().catch(() => {}); }
     else if (chip) { built.push(+chip); showBuilt(); }
     else if (value !== undefined) attempt(() => answer(JSON.parse(value), button));
     else if (chosen !== undefined) attempt(() => answerCheck(chosen));
     else if (what) attempt(() => skip(what));
+    else if (path) attempt(() => choose(path));
+    else if (list) attempt(() => openTab(list));
     else if (unskip) attempt(async () => { await send(`/api/tutor/unskip/${unskip}`); await showHome(); });
     else if (action) attempt(actions[action]);
   });
 
   return {
-    open: () => attempt(showHome),
+    open: () => { tab = null; return attempt(showHome); },
     /* The lesson is saved as references, so it can go on in another language. */
     changeLanguage: () => attempt(() => (view && !view.done ? openLesson() : check ? startCheck() : showHome())),
     close: () => { sound.pause(); unmount?.(); unmount = null; },

@@ -1,5 +1,5 @@
 /* lessons.py and tutor.py for the browser. Progress stays in this browser, in localStorage.
-   A word is its number, surah * 1000000 + verse * 1000 + position. A verse is "surah:verse". */
+   A word is its number, surah * 1000000 + verse * 1000 + position. A verse is "surah:verse", and a dua is "0:id". */
 
 import { createScheduler } from './fsrs.js';
 
@@ -8,6 +8,8 @@ const OPTIONS = 4;
 const MAX_REVIEWS = 15;
 const TOO_MANY_DUE = 20;
 const MAX_VERSES = 3;
+const DUA_REVIEWS = 5;
+const PART = 12; // a verse with more new words than this is learned in parts
 const PACES = [3, 8];
 const PASS = 0.6;
 const MAX_TRIES = 3;
@@ -34,30 +36,59 @@ export function shuffle(items) {
   return list;
 }
 
-const empty = () => ({ version: 1, memory: {}, studied: {}, days: [], mixed: {}, learner: null, skipped: [], lesson: null });
+const empty = () => ({ version: 1, memory: {}, studied: {}, days: [], mixed: {}, learner: null, skipped: [], lesson: null, path: { kind: 'course' }, juz: [], lessons: {} });
 
 /* `live` gives what only the content service has:
-   word(id, lang) -> { parts, say, audio, meaning } and verse("s:v", lang) -> { audio, translation, credit } */
-export function createTutor({ course, letterNames, surahName, live, storage, clock = () => Date.now() }) {
+   word(id, lang) -> { parts, say, audio, meaning } and verse("s:v", lang) -> { audio, translation, credit }. `loadJuz(n)` gives the words of a juz. */
+export function createTutor({ course, duas, loadJuz, letterNames, surahName, live, storage, clock = () => Date.now() }) {
   const review = createScheduler(course.fsrs.parameters, course.fsrs.retention);
   const words = new Map(); // id -> { id, key, root, same, meaning }
   const verses = new Map(); // "s:v" -> [word]
-  for (const [id, key, same, meaning] of course.words) {
-    const word = { id, key: course.keys[key][0], rooted: course.keys[key][1], same: new Set(same), meaning };
-    words.set(id, word);
-    if (!verses.has(verseOf(id))) verses.set(verseOf(id), []);
-    verses.get(verseOf(id)).push(word);
+  const uses = new Map();
+  const byKey = new Map();
+  /* Adds words, and gives the verses they are in. A verse that is already there stays as it is. */
+  function add(data) {
+    const found = groupBy(data.words, ([id]) => verseOf(id));
+    for (const [key, , count] of data.keys) uses.set(key, count);
+    for (const [verse, list] of found) {
+      if (verses.has(verse)) continue;
+      verses.set(verse, list.map(([id, key, same, meaning]) => ({ id, key: data.keys[key][0], rooted: data.keys[key][1], same: new Set(same), meaning })));
+      for (const word of verses.get(verse)) {
+        words.set(word.id, word);
+        if (!byKey.has(word.key)) byKey.set(word.key, []);
+        byKey.get(word.key).push(word);
+      }
+    }
+    return [...found.keys()];
   }
-  const uses = new Map(course.keys.map(([key, , count]) => [key, count]));
-  const byKey = groupBy(words.values(), (w) => w.key);
+  const courseVerses = add(course);
+  const pool = [...words.values()]; // the wrong options come from the course
+  const courseKeys = [...byKey.keys()];
+  add(duas);
+  const titles = new Map(duas.duas.map((d) => [`0:${d.id}`, d.title]));
+  const juzVerses = new Map();
+  const isDua = (verse) => verse.startsWith('0:');
+  function juzOf(verse) {
+    const [surah, number] = verse.split(':').map(Number);
+    return course.juz.filter(([s, v]) => s < surah || (s === surah && v <= number)).length;
+  }
   const places = (key, among) => (byKey.get(key) ?? []).map((w) => w.id).filter((id) => !among || among.has(verseOf(id)));
-  const label = (verse) => `${surahName(+verse.split(':')[0])} ${verse}`;
+  const label = (verse) => titles.get(verse) ?? `${surahName(+verse.split(':')[0])} ${verse}`;
 
   /* ---------- Saved progress ---------- */
 
   let state;
   // Read again each time, because another tab may have changed it.
-  const load = () => { state = { ...empty(), ...JSON.parse(storage.getItem(STORE) ?? '{}') }; };
+  const load = () => {
+    state = { ...empty(), ...JSON.parse(storage.getItem(STORE) ?? '{}') };
+    if (state.path.kind === 'dua' && !titles.has(`0:${state.path.number}`)) state.path = empty().path;
+  };
+  /* The words of every juz this learner has opened are needed for reviews, in whatever path they are now. */
+  async function ready() {
+    load();
+    await Promise.all(state.juz.filter((n) => !juzVerses.has(n)).map(async (n) => { juzVerses.set(n, add(await loadJuz(n))); }));
+    load(); // another tab may have saved while the juz was loading
+  }
   const save = () => storage.setItem(STORE, JSON.stringify(state));
   const dayOf = (time) => {
     const d = new Date(time);
@@ -82,8 +113,18 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
   const unasked = () => unique(Object.entries(state.studied).filter(([, s]) => s.passed).flatMap(([v]) => (verses.get(v) ?? []).map((w) => w.key)))
     .filter((key) => key.includes('#') && !state.memory[key]);
 
+  /* The course, a juz or a dua. What the learner knows is shared by all, and each keeps its own unfinished lesson. */
+  const slot = ({ kind, number } = state.path) => (kind === 'course' ? null : `${kind}:${number}`);
+  const openLesson = () => (slot() ? state.lessons[slot()] ?? null : state.lesson);
+  function keepLesson(lesson) {
+    if (!slot()) state.lesson = lesson;
+    else if (lesson) state.lessons[slot()] = lesson;
+    else delete state.lessons[slot()];
+  }
+  const pathVerses = () => ({ course: () => courseVerses, juz: () => juzVerses.get(state.path.number), dua: () => [`0:${state.path.number}`] })[state.path.kind]();
+
   const waiting = () => {
-    const left = [...verses.keys()].filter((v) => !state.studied[v]?.passed);
+    const left = pathVerses().filter((v) => !state.studied[v]?.passed || state.path.again);
     const later = new Set(state.skipped);
     return [...left.filter((v) => !later.has(v)), ...left.filter((v) => later.has(v))];
   };
@@ -96,7 +137,7 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
     const word = words.get(id);
     const picked = [word];
     const score = (w) => (mixed.has(w.key) ? 0 : 2) + (w.rooted === word.rooted ? 0 : 1);
-    for (const other of shuffle(words.values()).sort((a, b) => score(a) - score(b))) {
+    for (const other of shuffle(pool).sort((a, b) => score(a) - score(b))) {
       if (picked.length === OPTIONS) break;
       if (!picked.some((p) => tooClose(other, p))) picked.push(other);
     }
@@ -118,10 +159,13 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
   function verseSteps(verse, known) {
     const all = verses.get(verse);
     const first = [...groupBy(all, (w) => w.key).values()].map((group) => group[0]);
-    const fresh = first.filter((w) => !known.has(w.key));
-    const quiz = fresh.length ? fresh : first; // seen before but not understood: taught again in full
-    const steps = [{ kind: 'listen', verse }, { kind: 'words', verse, ids: fresh.map((w) => w.id) }];
+    const unknown = first.filter((w) => !known.has(w.key));
+    const fresh = unknown.slice(0, PART);
+    const part = unknown.length > PART; // only the last part ends with the tarjuma
+    const quiz = fresh.length ? fresh : shuffle(first).slice(0, PART); // seen before but not understood: taught again
+    const steps = [{ kind: 'listen', verse }, { kind: 'words', verse, ids: fresh.map((w) => w.id), ...(part && { until: fresh.at(-1).id % 1000 }) }];
     steps.push(...shuffle(quiz).map((w) => askWord('meaning', w.id, verse)));
+    if (part) return steps;
     const rooted = quiz.filter((w) => w.rooted);
     const gaps = rooted.length ? rooted : first.filter((w) => w.rooted);
     if (gaps.length) steps.push(askWord('gap', pick(gaps).id, verse));
@@ -144,11 +188,13 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
     const due = dueWords();
     const seen = new Set(Object.keys(state.studied));
     const known = new Set(Object.keys(state.memory));
-    const steps = due.slice(0, MAX_REVIEWS).map(([key, m]) => {
+    const dua = state.path.kind === 'dua'; // someone who picked a dua wants to reach it soon
+    const reviews = dua ? DUA_REVIEWS : MAX_REVIEWS;
+    const steps = due.slice(0, reviews).map(([key, m]) => {
       const met = places(key, seen);
       return askWord(m.known && m.right % 2 ? 'recall' : 'meaning', pick(met.length ? met : places(key)));
     });
-    for (const key of unasked().slice(0, MAX_REVIEWS - steps.length)) {
+    for (const key of unasked().slice(0, reviews - steps.length)) {
       steps.push(askWord('meaning', pick(places(key, seen))));
       known.add(key);
     }
@@ -156,12 +202,11 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
     let fresh = 0;
     let count = 0;
     for (const verse of waiting()) {
-      if (due.length > TOO_MANY_DUE || count === MAX_VERSES || (count && fresh >= pace)) break;
-      steps.push(...verseSteps(verse, known));
-      for (const { key } of verses.get(verse)) {
-        if (!known.has(key)) fresh += 1;
-        known.add(key);
-      }
+      if ((due.length > TOO_MANY_DUE && !dua) || count === MAX_VERSES || (count && fresh >= pace)) break;
+      const taught = verseSteps(verse, known);
+      steps.push(...taught);
+      for (const id of taught[1].ids) known.add(words.get(id).key);
+      fresh += taught[1].ids.length;
       count += 1;
     }
     return { id: crypto.randomUUID(), steps, at: 0, results: [], skipped: [] };
@@ -201,26 +246,36 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
 
   function finish({ steps, results, skipped }) {
     const passed = {};
+    const ended = new Set(steps.filter((s) => s.kind === 'tarjuma').map((s) => s.verse));
+    const started = []; // more of it next time
     for (const verse of unique(steps.map((s) => s.verse).filter(Boolean))) {
       if (skipped.includes(verse)) continue;
+      if (!ended.has(verse)) { started.push(verse); continue; }
       const marks = results.filter((r) => r.verse === verse).map((r) => +r.right);
       passed[verse] = marks.length > 0 && sum(marks) / marks.length >= PASS;
-      state.studied[verse] = { day: today(), passed: passed[verse] };
+      state.studied[verse] = { day: today(), passed: passed[verse] || Boolean(state.studied[verse]?.passed) }; // studying it again cannot undo it
     }
-    state.skipped = unique([...state.skipped, ...skipped]).filter((v) => !passed[v]);
+    state.skipped = unique([...state.skipped, ...skipped]).filter((v) => !passed[v] && !isDua(v));
     const right = results.filter((r) => r.right).length;
     const score = right / results.length;
-    if (Object.keys(passed).length && results.length) { // go faster or slower next time
+    if ((Object.keys(passed).length || started.length) && results.length) { // go faster or slower next time
       const pace = (state.learner?.pace ?? PACES[0]) + (score >= 0.9) - (score < 0.7);
       state.learner = { ...state.learner, pace: Math.min(Math.max(pace, PACES[0]), PACES[1]) };
     }
-    state.lesson = null;
+    keepLesson(null);
+    if (state.path.kind === 'dua' && passed[`0:${state.path.number}`]) { // offer the next one that is not learned
+      const ids = duas.duas.map((d) => d.id);
+      const at = ids.indexOf(state.path.number);
+      const next = [...ids.slice(at + 1), ...ids.slice(0, at)].find((id) => !state.studied[`0:${id}`]?.passed);
+      state.path = { kind: 'dua', number: next ?? state.path.number };
+    }
     return {
       asked: results.length,
       right,
       passed: Object.keys(passed).filter((v) => passed[v]).map(label),
       repeat: Object.keys(passed).filter((v) => !passed[v]).map(label),
       skipped: skipped.map(label),
+      started: started.map(label),
       missed: unique(results.filter((r) => r.key && !r.right).map((r) => r.key)),
     };
   }
@@ -244,7 +299,7 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
     const shown = { kind, again: step.again ?? false };
     if (step.verse && !['meaning', 'recall'].includes(kind)) shown.verse = await showVerse(step.verse, lang);
     else if (step.verse) shown.of_verse = true; // so that the verse can be skipped
-    if (kind === 'words') shown.words = shown.verse.words.map((w, i) => ({ ...w, seen: !step.ids.includes(verses.get(step.verse)[i].id) }));
+    if (kind === 'words') shown.words = shown.verse.words.slice(0, step.until).map((w, i) => ({ ...w, seen: !step.ids.includes(verses.get(step.verse)[i].id) }));
     if (CHOICE.includes(kind)) {
       const options = await all(step.options, (id) => showWord(id, lang));
       const word = options[step.options.indexOf(step.id)];
@@ -287,30 +342,31 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
   /* ---------- Used by the page ---------- */
 
   async function start(lang) {
-    load();
+    await ready();
     // A saved lesson can point to words that a newer course no longer has.
-    const fits = state.lesson?.steps.every((s) => (!s.verse || verses.has(s.verse)) && (!s.id || s.options.every((id) => words.has(id))));
-    if (!fits) state.lesson = plan();
+    const fits = openLesson()?.steps.every((s) => (!s.verse || verses.has(s.verse)) && (!s.id || s.options.every((id) => words.has(id))));
+    if (!fits) keepLesson(plan());
     save();
-    return view(state.lesson, lang);
+    return view(openLesson(), lang);
   }
 
   async function answer({ lesson: id, number, answer: value = null, skip }, lang) {
-    load();
+    await ready();
     // A double click or a second tab must not answer the next question.
-    if (state.lesson?.id !== id || state.lesson.at !== number) throw Object.assign(new Error('moved'), { status: 409 });
+    const lesson = openLesson();
+    if (lesson?.id !== id || lesson.at !== number) throw Object.assign(new Error('moved'), { status: 409 });
     // Load what will be shown before saving, so a lost connection does not lose the answer's feedback.
-    const feedback = skip ? null : await explain(state.lesson.steps[number], value, lang);
-    if (skip) skipStep(state.lesson, skip);
-    else grade(state.lesson, value);
+    const feedback = skip ? null : await explain(lesson.steps[number], value, lang);
+    if (skip) skipStep(lesson, skip);
+    else grade(lesson, value);
     save();
-    return { feedback, ...(await view(state.lesson, lang)) };
+    return { feedback, ...(await view(lesson, lang)) };
   }
 
   async function levelCheck(lang) {
     load();
     const { letter, read, word } = course.check;
-    const rooted = [...byKey.values()].map((group) => group[0]).filter((w) => w.rooted);
+    const rooted = courseKeys.map((key) => byKey.get(key)[0]).filter((w) => w.rooted);
     const letters = shuffle(LETTERS).slice(0, letter).map((char) => ({
       kind: 'letter', id: char, letter: char,
       options: shuffle([char, ...shuffle(LETTERS.filter((c) => c !== char)).slice(0, OPTIONS - 1)]).map((c) => ({ id: c, text: letterNames[c] })),
@@ -341,6 +397,17 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
     save();
   }
 
+  async function choose({ kind, number }) {
+    const known = { course: () => true, juz: () => Boolean(course.juz[number - 1]), dua: () => titles.has(`0:${number}`) };
+    if (!known[kind]?.()) throw Object.assign(new Error('no such juz or dua'), { status: 404 });
+    if (kind === 'juz' && !juzVerses.has(number)) juzVerses.set(number, add(await loadJuz(number)));
+    load();
+    if (kind === 'juz') state.juz = unique([...state.juz, number]);
+    state.path = kind === 'course' ? { kind } : { kind, number };
+    if (kind === 'dua') state.path.again = Boolean(state.studied[`0:${number}`]?.passed); // to study it once more
+    save();
+  }
+
   function unskip(verse) {
     load();
     state.skipped = state.skipped.filter((v) => v !== verse);
@@ -348,29 +415,36 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
   }
 
   async function progress(lang) {
-    load();
+    await ready();
     const memory = Object.entries(state.memory).filter(([key]) => byKey.has(key));
     const known = memory.filter(([, m]) => m.known);
     const weak = memory.filter(([, m]) => !m.known || m.wrong > m.right).sort(([, a], [, b]) => b.wrong - a.wrong).slice(0, 8);
     const pairs = Object.entries(state.mixed).sort(([, a], [, b]) => b - a).map(([pair]) => pair.split('|')).filter((p) => p.every((k) => byKey.has(k))).slice(0, 4);
     const passed = (list) => list.filter((v) => state.studied[v]?.passed).length;
     const group = (id, list) => ({ id, name: id && surahName(id), passed: passed(list), verses: list.length });
-    const ofSurah = (id) => group(id, [...verses.keys()].filter((v) => +v.split(':')[0] === id));
+    const ofSurah = (id) => group(id, courseVerses.filter((v) => +v.split(':')[0] === id));
     const [next] = waiting();
+    const here = new Set(pathVerses());
+    const byJuz = Object.entries(state.studied).filter(([v, s]) => s.passed && !isDua(v)).map(([v]) => juzOf(v));
     return {
       local: true,
       checks_translation: false,
       learner: state.learner,
-      open_lesson: state.lesson !== null,
+      path: state.path,
+      juz: course.juz.map(([s, v, count], i) => ({
+        number: i + 1, from: label(`${s}:${v}`), verses: count, passed: byJuz.filter((n) => n === i + 1).length, open: Boolean(state.lessons[`juz:${i + 1}`]),
+      })),
+      duas: duas.duas.map(({ id, title, group: of }) => ({ id, title, group: of, passed: passed([`0:${id}`]) === 1, open: Boolean(state.lessons[`dua:${id}`]) })),
+      open_lesson: openLesson() !== null,
       due: dueWords().length + unasked().length,
       next_review: memory.map(([, m]) => m.due).filter((day) => day > today()).sort()[0] ?? null,
       next_verse: next ? label(next) : null,
-      words: { known: known.length, seen: memory.length, course: byKey.size },
+      words: { known: known.length, seen: memory.length, course: courseKeys.length },
       coverage: Math.round((1000 * sum(known.map(([key]) => uses.get(key)))) / course.total) / 10,
       days: state.days.length,
       studied_today: state.days.includes(today()),
       surahs: [...course.first.map(ofSurah), group(null, course.verses), ...course.last.map(ofSurah)],
-      skipped: state.skipped.map((v) => ({ surah: +v.split(':')[0], verse: +v.split(':')[1], label: label(v) })),
+      skipped: state.skipped.filter((v) => here.has(v)).map((v) => ({ surah: +v.split(':')[0], verse: +v.split(':')[1], label: label(v) })),
       sounds: [],
       weak: await all(weak, ([key]) => showKey(key, lang)),
       mixed_up: await all(pairs, (pair) => all(pair, (key) => showKey(key, lang))),
@@ -385,5 +459,5 @@ export function createTutor({ course, letterNames, surahName, live, storage, clo
     save();
   }
 
-  return { start, answer, levelCheck, place, unskip, progress, restore, backup: () => { load(); return JSON.stringify(state); } };
+  return { start, answer, levelCheck, place, choose, unskip, progress, restore, backup: () => { load(); return JSON.stringify(state); } };
 }

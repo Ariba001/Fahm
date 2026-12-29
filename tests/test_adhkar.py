@@ -24,9 +24,10 @@ def letters(text):
 
 
 def test_every_dua_is_complete():
-    assert [d["number"] for d in DUAS] == list(range(1, 25))
+    assert [d["number"] for d in DUAS] == list(range(1, 26))
+    assert len({d["id"] for d in DUAS}) == len(DUAS)
     for dua in DUAS:
-        assert all(dua[key].strip() for key in ("title", "arabic", "roman", "en", "hi", "source")), dua["number"]
+        assert all(dua[key].strip() for key in ("title", "arabic", "roman", "en", "ur", "hi", "source")), dua["number"]
         assert dua.get("kind") in (None, "weak", "personal")
 
 

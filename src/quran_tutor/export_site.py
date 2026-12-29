@@ -8,6 +8,7 @@ rest from its owners. Run with: uv run python -m quran_tutor.export_site
 import json
 import shutil
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 from sqlalchemy import select
@@ -73,27 +74,53 @@ def quran():
     return {s: list(verses.values()) for s, verses in text.items()}, usage, list(kinds)
 
 
-def course():
-    """The lessons as numbers. Words that share a group are too close to be options together."""
-    groups, same_meaning, keys = {}, {}, {}
-    group = lambda *name: groups.setdefault(name, len(groups))  # noqa: E731
-    words = []
+def alike(word):
+    """Names of the groups a word is in. Words that share one are too close to be options together."""
+    texts = word["meanings"]
+    names = {("lemma", word["key"].split("#")[0]), ("ur", texts["ur"]), ("hi", texts["hi"])}
+    names |= {("en", token) for token in lessons.core(texts["en"])}
+    return sorted(names | ({("root", word["root"])} if word["root"] else set()))
+
+
+@lru_cache(maxsize=1)
+def groups():
+    """{name: number} for the course. All wrong options come from there, so other groups do not matter."""
+    names = [name for word in lessons.words().values() for name in alike(word)]
+    return {name: i for i, name in enumerate(dict.fromkeys(names))}
+
+
+def numbered(words):
+    """Words as [number, key, groups, meaning], and their keys as [key, content word, uses]."""
+    keys, same_meaning, rows, rooted = {}, {}, [], {}
     frequency = lessons.frequency()
-    for ref, word in lessons.words().items():
-        texts = word["meanings"]
-        close = {group("lemma", word["key"].split("#")[0])}
-        close |= {group("en", token) for token in sorted(lessons.core(texts["en"]))}
-        close |= {group("ur", texts["ur"]), group("hi", texts["hi"])}
-        if word["root"]:
-            close.add(group("root", word["root"]))
+    for word in words:
         key = keys.setdefault(word["key"], len(keys))
-        meaning = same_meaning.setdefault(tuple(sorted(texts.items())), len(same_meaning))
-        words.append([number_of(*ref), key, sorted(close), meaning])
-    rooted = {w["key"]: int(bool(w["root"])) for w in lessons.words().values()}
+        rooted[word["key"]] = int(bool(word["root"]))
+        meaning = same_meaning.setdefault(tuple(sorted(word["meanings"].items())), len(same_meaning))
+        close = sorted(groups()[name] for name in alike(word) if name in groups())
+        rows.append([number_of(*word["ref"]), key, close, meaning])
+    return {"words": rows, "keys": [[key, rooted[key], frequency[key]] for key in keys]}
+
+
+def duas():
+    """The duas of the Learn page. Their word meanings are our own, so they can be here."""
+    words = [w for verse in lessons.duas().values() for w in verse]
     return {
-        "words": words,
-        "keys": [[key, rooted[key], frequency[key]] for key in keys],
-        "total": frequency.total(),
+        **numbered(words),
+        "shown": {number_of(*w["ref"]): [w["parts"][0][0], w["say"], w["meanings"]] for w in words},
+        "duas": [
+            {"id": n, "title": d["title"], "group": d["group"], "translation": {lang: d[lang] for lang in ("en", "ur", "hi")}}
+            for n, d in lessons.dua_details().items()
+        ],
+    }
+
+
+def course():
+    """The lessons as numbers."""
+    return {
+        **numbered(lessons.words().values()),
+        "total": lessons.frequency().total(),
+        "juz": lessons.juz_starts(),
         "first": lessons.FIRST,
         "verses": [f"{s}:{v}" for s, v in lessons.VERSES],
         "last": lessons.LAST,
@@ -172,13 +199,17 @@ def main():
     write("usage", usage)
     write("info", info(kinds))
     write("course", course())
+    write("duas", duas())
+    (data / "juz").mkdir()
+    for number in range(1, 31):
+        write(f"juz/{number}", numbered(w for verse in lessons.juz(number).values() for w in verse))
     write("adhkar", adhkar.collection())
     write("opening", opening())
     write("prophets", {p: prophets.details(p) for p in prophets.PROPHETS})
     found, books = hadiths()
     write("hadiths", found)
     write("hadith_books", books)
-    for name in ("app.js", "books.js", "names.js", "tutor.js", "recite.js", "style.css"):
+    for name in ("app.js", "books.js", "namaz.js", "names.js", "tutor.js", "recite.js", "style.css"):
         shutil.copy(HERE / "web" / name, OUT / name)
     for source in (HERE / "site").iterdir():
         shutil.copy(source, OUT / source.name)

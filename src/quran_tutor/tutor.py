@@ -28,6 +28,8 @@ from . import lessons
 MAX_REVIEWS = 15
 TOO_MANY_DUE = 20  # with more than this waiting, a lesson is review only
 MAX_VERSES = 3
+DUA_REVIEWS = 5  # someone who picked a dua wants to reach it soon
+COURSE = {"kind": "course"}
 PACES = (3, 8)  # fewest and most new words in a lesson
 PASS = 0.6  # a verse below this score is taught again
 LEARNED = 10  # a sound is no longer weak after this many right in a row
@@ -179,7 +181,7 @@ class Tutor:
     def due(self):
         with self.session() as db:
             return db.scalars(
-                select(Memory).where(Memory.due <= self.today()).order_by(Memory.due, Memory.key)
+                select(Memory).where(Memory.due <= self.today(), Memory.key.in_(lessons.index())).order_by(Memory.due, Memory.key)
             ).all()
 
     def unasked(self):
@@ -204,37 +206,59 @@ class Tutor:
         graph.add_edge("finish", END)
         return graph.compile(checkpointer=self.saver)
 
+    def path(self):
+        """What the learner has chosen: the course, a juz or a dua. What they know is shared by all."""
+        path = self.setting("path", COURSE)
+        return COURSE if path["kind"] == "dua" and path["number"] not in lessons.dua_details() else path
+
+    def choose(self, kind, number=None):
+        with self.lock:
+            path = {"kind": kind, "number": number} if kind != "course" else COURSE
+            if kind == "dua":  # one that is already known can be studied again
+                with self.session() as db:
+                    row = db.get(Studied, (lessons.DUA, number))
+                path = {**path, "again": bool(row and row.passed)}
+            self.save("path", path)
+
+    def verses(self):
+        path = self.path()
+        if path["kind"] == "dua":
+            return [(lessons.DUA, path["number"])]
+        return list(lessons.juz(path["number"]) if path["kind"] == "juz" else lessons.course())
+
     def waiting(self, seen):
         """Verses still to learn, in order. Skipped ones come back after all the others."""
         skipped = {tuple(v) for v in self.setting("skipped", [])}
-        left = [v for v in lessons.course() if not seen.get(v)]
+        left = [v for v in self.verses() if not seen.get(v) or self.path().get("again")]
         return sorted(left, key=lambda v: v in skipped)
 
     def plan(self, state):
         """Words that are due first, then the next verses."""
         due = self.due()
+        dua = self.path()["kind"] == "dua"
+        reviews = DUA_REVIEWS if dua else MAX_REVIEWS
         with self.session() as db:
             seen = {(s.surah, s.verse): s.passed for s in db.scalars(select(Studied))}
             known = set(db.scalars(select(Memory.key)))
         steps = []
-        for row in due[:MAX_REVIEWS]:
+        for row in due[:reviews]:
             refs = lessons.places(row.key, seen) or lessons.places(row.key)
             ref = random.choice(refs)
             # Once a word is recognised, ask for it the harder way as well.
             kind = "recall" if row.known and row.right % 2 else "meaning"
             steps.append(lessons.ask_word(kind, ref, self.mixed_up(row.key)))
-        for key in self.unasked()[: MAX_REVIEWS - len(steps)]:
+        for key in self.unasked()[: reviews - len(steps)]:
             ref = random.choice(lessons.places(key, seen))
             steps.append(lessons.ask_word("meaning", ref, self.mixed_up(key)))
             known.add(key)
         new_words, verses = 0, 0
         pace = self.setting("learner", {}).get("pace", PACES[0])
         for verse in self.waiting(seen):
-            words = lessons.course()[verse]
-            if len(due) > TOO_MANY_DUE or verses == MAX_VERSES or (verses and new_words >= pace):
+            if (len(due) > TOO_MANY_DUE and not dua) or verses == MAX_VERSES or (verses and new_words >= pace):
                 break
-            steps += lessons.verse_steps(verse, known, self.mixed_up, self.can_listen())
-            fresh = {w["key"] for w in words} - known
+            taught = lessons.verse_steps(verse, known, self.mixed_up, self.can_listen())
+            steps += taught
+            fresh = {lessons.find(r)["key"] for r in taught[1]["refs"]}
             new_words, verses, known = new_words + len(fresh), verses + 1, known | fresh
         return {"steps": steps, "at": 0, "results": [], "skipped": []}
 
@@ -278,16 +302,21 @@ class Tutor:
         results = state["results"]
         skipped = [tuple(v) for v in state.get("skipped", [])]
         verses = dict.fromkeys(tuple(s["verse"]) for s in state["steps"] if s.get("verse"))
-        verses = {v: None for v in verses if v not in skipped}
+        ended = {tuple(s["verse"]) for s in state["steps"] if s["kind"] == "tarjuma"}
+        started = [v for v in verses if v not in skipped and v not in ended]  # more of it next time
+        verses = {v: None for v in verses if v not in skipped and v in ended}
         with self.session.begin() as db:
             for surah, number in verses:
                 marks = [r["right"] for r in results if r["verse"] and tuple(r["verse"]) == (surah, number)]
                 verses[surah, number] = passed = bool(marks) and sum(marks) / len(marks) >= PASS
-                db.merge(Studied(surah=surah, verse=number, day=self.today(), passed=passed))
+                before = db.get(Studied, (surah, number))  # studying it again cannot undo it
+                db.merge(
+                    Studied(surah=surah, verse=number, day=self.today(), passed=passed or bool(before and before.passed))
+                )
         before = [tuple(v) for v in self.setting("skipped", [])]
-        self.save("skipped", [v for v in dict.fromkeys(before + skipped) if not verses.get(v)])
+        self.save("skipped", [v for v in dict.fromkeys(before + skipped) if not verses.get(v) and v[0] != lessons.DUA])
         score = sum(r["right"] for r in results) / len(results) if results else None
-        if verses and score is not None:  # go faster or slower next time
+        if (verses or started) and score is not None:  # go faster or slower next time
             learner = self.setting("learner", {})
             pace = learner.get("pace", PACES[0]) + (score >= 0.9) - (score < 0.7)
             self.save("learner", {**learner, "pace": min(max(pace, PACES[0]), PACES[1])})
@@ -299,6 +328,7 @@ class Tutor:
                 "passed": [list(v) for v, ok in verses.items() if ok],
                 "repeat": [list(v) for v, ok in verses.items() if not ok],
                 "skipped": [list(v) for v in skipped],
+                "started": [list(v) for v in started],
                 "missed": missed,
             }
         }
@@ -308,9 +338,18 @@ class Tutor:
     def state(self, lesson):
         return self.graph.get_state({"configurable": {"thread_id": lesson}})
 
+    def slot(self):
+        """Each path keeps its own unfinished lesson."""
+        path = self.path()
+        return "open_lesson" if path["kind"] == "course" else f"open_lesson:{path['kind']}:{path['number']}"
+
     def open_lesson(self):
-        lesson = self.setting("open_lesson")
-        return lesson if lesson and self.state(lesson).next else None
+        lesson = self.setting(self.slot())
+        state = self.state(lesson) if lesson else None
+        fits = state and state.next and all(
+            lessons.exists(v) for s in state.values["steps"] for v in (s.get("verse"), (s.get("ref") or [])[:2]) if v
+        )
+        return lesson if fits else None
 
     def start(self, lang):
         """Open today's lesson, or go on with an unfinished one."""
@@ -319,7 +358,7 @@ class Tutor:
             if not lesson:
                 lesson = str(uuid4())
                 self.graph.invoke({}, {"configurable": {"thread_id": lesson}})
-                self.save("open_lesson", lesson)
+                self.save(self.slot(), lesson)
             return self.view(lesson, lang)
 
     def answer(self, lesson, number, answer, lang, skip=None):
@@ -338,17 +377,18 @@ class Tutor:
         values = self.state(lesson).values
         if summary := values.get("summary"):
             self.saver.delete_thread(lesson)
-            self.save("open_lesson", None)
+            self.save(self.slot(), None)
+            self.next_dua(summary["passed"])
             word = lambda key: lessons.show_word(lessons.places(key)[0], lang)  # noqa: E731
-            named = lambda v: f"{lessons.surah_name(v[0])} {v[0]}:{v[1]}"  # noqa: E731
             return {
                 "lesson": lesson,
                 "done": {
                     "asked": summary["asked"],
                     "right": summary["right"],
-                    "passed": [named(v) for v in summary["passed"]],
-                    "repeat": [named(v) for v in summary["repeat"]],
-                    "skipped": [named(v) for v in summary.get("skipped", [])],
+                    "passed": [lessons.label(v) for v in summary["passed"]],
+                    "repeat": [lessons.label(v) for v in summary["repeat"]],
+                    "skipped": [lessons.label(v) for v in summary.get("skipped", [])],
+                    "started": [lessons.label(v) for v in summary.get("started", [])],
                     "missed": [word(k) for k in summary["missed"]],
                 },
             }
@@ -359,6 +399,18 @@ class Tutor:
             "step": lessons.show(values["steps"][values["at"]], lang),
         }
 
+    def next_dua(self, passed):
+        """After a dua is learned, offer the next one that is not."""
+        path = self.path()
+        if path["kind"] != "dua" or [lessons.DUA, path["number"]] not in passed:
+            return
+        with self.session() as db:
+            done = set(db.scalars(select(Studied.verse).where(Studied.surah == lessons.DUA, Studied.passed)))
+        ids = list(lessons.dua_details())
+        at = ids.index(path["number"])
+        left = [i for i in ids[at + 1 :] + ids[:at] if i not in done]
+        self.save("path", {"kind": "dua", "number": left[0] if left else path["number"]})
+
     def unskip(self, surah, verse):
         with self.lock:
             self.save("skipped", [v for v in self.setting("skipped", []) if tuple(v) != (surah, verse)])
@@ -366,7 +418,7 @@ class Tutor:
     def place(self, answers):
         """Set the pace from the level check. Words answered correctly start as known."""
         with self.lock:
-            keys = {w["key"] for w in lessons.words().values()}
+            keys = lessons.index()
             asked, right = Counter(), Counter()
             for a in answers:
                 asked[a["kind"]] += 1
@@ -381,12 +433,12 @@ class Tutor:
 
     def progress(self, lang):
         with self.lock, self.session() as db:
-            memory = db.scalars(select(Memory)).all()
+            memory = db.scalars(select(Memory).where(Memory.key.in_(lessons.index()))).all()
             studied = db.scalars(select(Studied)).all()
             days = set(db.scalars(select(Attempt.day).distinct()))
             pairs = db.execute(
                 select(Attempt.key, Attempt.chosen, func.count())
-                .where(Attempt.chosen.is_not(None))
+                .where(Attempt.key.in_(lessons.index()), Attempt.chosen.in_(lessons.index()))
                 .group_by(Attempt.key, Attempt.chosen)
                 .order_by(func.count().desc())
                 .limit(4)
@@ -400,13 +452,31 @@ class Tutor:
             known = [m for m in memory if m.known]
             weak = sorted((m for m in memory if not m.known or m.wrong > m.right), key=lambda m: -m.wrong)
             next_verse = next(iter(self.waiting(dict.fromkeys(passed, True))), None)
+            opened = {s.name for s in db.scalars(select(Setting).where(Setting.name.like("open_lesson:%"))) if s.value}
+            by_juz = Counter(lessons.juz_of(v) for v in passed if v[0] != lessons.DUA)
+            here = set(self.verses())
             later = sorted(m.due for m in memory if m.due > self.today())
             return {
                 "learner": self.setting("learner"),
+                "path": self.path(),
+                "juz": [
+                    {
+                        "number": n, "from": lessons.label((surah, verse)), "verses": count,
+                        "passed": by_juz[n], "open": f"open_lesson:juz:{n}" in opened,
+                    }
+                    for n, (surah, verse, count) in enumerate(lessons.juz_starts(), 1)
+                ],
+                "duas": [
+                    {
+                        "id": n, "title": dua["title"], "group": dua["group"],
+                        "passed": (lessons.DUA, n) in passed, "open": f"open_lesson:dua:{n}" in opened,
+                    }
+                    for n, dua in lessons.dua_details().items()
+                ],
                 "open_lesson": self.open_lesson() is not None,
                 "due": sum(m.due <= self.today() for m in memory) + len(self.unasked()),
                 "next_review": later[0] if later else None,
-                "next_verse": next_verse and f"{lessons.surah_name(next_verse[0])} {next_verse[0]}:{next_verse[1]}",
+                "next_verse": next_verse and lessons.label(next_verse),
                 "words": {"known": len(known), "seen": len(memory), "course": len({w["key"] for w in lessons.words().values()})},
                 "coverage": round(100 * sum(frequency[m.key] for m in known) / frequency.total(), 1),
                 "days": len(days),
@@ -438,8 +508,8 @@ class Tutor:
                     for s in lessons.LAST
                 ],
                 "skipped": [
-                    {"surah": s, "verse": v, "label": f"{lessons.surah_name(s)} {s}:{v}"}
-                    for s, v in self.setting("skipped", [])
+                    {"surah": s, "verse": v, "label": lessons.label((s, v))}
+                    for s, v in self.setting("skipped", []) if (s, v) in here
                 ],
                 "sounds": [
                     {"letter": s.letter, "heard": s.heard, "right": s.right, "times": s.right + s.wrong}

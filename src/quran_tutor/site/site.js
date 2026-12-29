@@ -273,15 +273,20 @@ showOwnKey();
 
 const tutor = once(async () => createTutor({
   course: await file('course'),
+  duas: await file('duas'),
+  loadJuz: (number) => file(`juz/${number}`),
   letterNames: Object.fromEntries(Object.entries(info.tables.letters).map(([c, [name]]) => [c, name])),
   surahName,
   storage: localStorage,
   live: {
     word: async (id, lang) => {
+      const dua = (await file('duas')).shown[id];
+      if (dua) return { parts: [[dua[0], null]], say: dua[1], audio: null, meaning: dua[2][lang] };
       const { parts, say, audio, meaning } = (await verseAt(...verseOf(id).split(':').map(Number), lang)).words[(id % 1000) - 1];
       return { parts, say, audio, meaning };
     },
     verse: async (verse, lang) => {
+      if (verse.startsWith('0:')) return { audio: null, translation: (await file('duas')).duas.find((d) => `0:${d.id}` === verse).translation[lang], credit: null };
       const { audio, translation, credit } = await verseAt(...verse.split(':').map(Number), lang);
       return { audio, translation, credit };
     },
@@ -308,6 +313,10 @@ const routes = [
   [/^tutor\/lesson$/, async (_, { lang }) => {
     navigator.storage?.persist?.(); // ask the browser not to clear the progress by itself
     return (await tutor()).start(lang);
+  }],
+  [/^tutor\/path$/, async (_, { lang }, body) => {
+    await (await tutor()).choose(body);
+    return (await tutor()).progress(lang);
   }],
   [/^tutor\/answer$/, async (_, { lang }, body) => (await tutor()).answer(body, lang)],
   [/^tutor\/unskip\/(\d+)\/(\d+)$/, async ([s, v]) => (await tutor()).unskip(`${s}:${v}`)],

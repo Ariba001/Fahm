@@ -94,7 +94,8 @@ aside { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); ove
 .motto { margin-top: 12px; text-align: center; color: var(--soft); font-size: 18px; }
 
 /* Each section is a doorway */
-.doors { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 34px; margin: 30px auto 0; }
+.doors { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 14px; margin: 30px auto 0; }
+@media (max-width: 1199px) { .doors { max-width: 640px; } } /* two rows of four */
 .doors li { width: 132px; }
 #home .doors a { display: block; color: inherit; text-align: center; }
 .arch { display: block; width: 104px; margin: 0 auto 8px; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -286,6 +287,22 @@ progress::-moz-progress-bar { background: var(--violet); }
 .course a:hover { color: var(--violet); }
 .course progress { width: 100%; }
 .course span { color: var(--soft); font-size: 14px; }
+.paths { margin-top: 30px; }
+.paths .segmented { width: fit-content; max-width: 100%; }
+.paths .segmented button { padding: 6px 18px; }
+.paths > .note { margin-top: 8px; max-width: 60ch; }
+.learn h3 { margin: 18px 0 4px; color: var(--gold); font-size: 15px; font-weight: 600; }
+.juz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.juz-list button { display: grid; gap: 4px; width: 100%; height: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; text-align: start; }
+.juz-list button > span { color: var(--soft); font-size: 14px; line-height: 1.35; }
+.juz-list b { font-weight: 600; }
+.juz-list progress { width: 100%; }
+.juz-list .count { display: flex; justify-content: space-between; }
+.paths small { color: var(--gold); font-weight: 500; }
+.dua-list button { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; padding: 10px 12px; border-top: 1px solid var(--line); text-align: start; }
+:is(.juz-list, .dua-list) button:hover, :is(.juz-list, .dua-list) [aria-current] { background: var(--violet-wash); }
+.juz-list [aria-current] { border-color: var(--violet); }
+.dua-list [aria-current] { color: var(--violet); font-weight: 500; }
 .lesson-bar { display: flex; align-items: center; gap: 18px; }
 .lesson-bar progress { flex: 1; }
 .learn .ask { margin: 26px 0 12px; font-size: 22px; }
@@ -380,23 +397,73 @@ progress::-moz-progress-bar { background: var(--violet); }
 .told .no { color: var(--soft); font-size: 14px; }
 #hadiths + .primary { margin-top: 14px; }
 
-/* Adhkar page */
-.adhkar .layout { grid-template-columns: minmax(0, 1fr); }
-.adhkar #surahs, .adhkar #word, .adhkar #reader, .adhkar .tools :is(#mode, .switch) { display: none; }
-#adhkar { width: min(760px, 100%); min-height: calc(100vh - var(--bar)); margin: 0 auto; padding: 34px 20px 80px; outline: 0; }
-#adhkar[hidden] { display: none; }
-#adhkar h1 { font-size: 28px; font-weight: 600; line-height: 1.25; }
-#adhkar h1 + .note { font-size: 16px; margin: 6px 0 0; max-width: 62ch; }
-#adhkar h2 { font-size: 20px; font-weight: 600; margin: 36px 0 8px; }
-#adhkar a { color: var(--violet); text-decoration: none; margin-inline-start: 6px; }
-.dua { padding: 16px 0 18px; border-top: 1px solid var(--line); }
-.dua header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+/* Adhkar and Namaz pages */
+:is(.adhkar, .namaz-page) .layout { grid-template-columns: minmax(0, 1fr); }
+:is(.adhkar, .namaz-page) #surahs, :is(.adhkar, .namaz-page) #word, :is(.adhkar, .namaz-page) #reader, :is(.adhkar, .namaz-page) .tools :is(#mode, .switch) { display: none; }
+:is(#adhkar, #namaz) { width: min(760px, 100%); min-height: calc(100vh - var(--bar)); margin: 0 auto; padding: 34px 20px 80px; outline: 0; }
+:is(#adhkar, #namaz)[hidden] { display: none; }
+:is(#adhkar, #namaz) h1 { font-size: 28px; font-weight: 600; line-height: 1.25; }
+:is(#adhkar, #namaz) h1 + .note { font-size: 16px; margin: 6px 0 0; max-width: 62ch; }
+:is(#adhkar, #namaz) h2 { font-size: 20px; font-weight: 600; margin: 36px 0 8px; }
+:is(#adhkar, #namaz) a { color: var(--violet); text-decoration: none; margin-inline-start: 6px; }
+.beads { position: sticky; top: var(--bar); z-index: 2; margin-top: 20px; padding: 10px 0 8px; background: var(--page); border-bottom: 1px solid var(--line); }
+.string { display: flex; padding: 0 20px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #0000, #000 28px calc(100% - 28px), #0000); }
+.strand { flex: none; padding: 0 14px; }
+.strand small { display: block; padding: 0 6px; color: var(--soft); font-size: 14px; white-space: nowrap; }
+.strand:has([aria-current]) small { color: var(--violet); font-weight: 500; }
+.strand > div { position: relative; display: flex; }
+/* The string runs through the beads, with a small gold bead between two groups. */
+.strand > div::before { content: ""; position: absolute; inset: calc(50% - 1px) -14px auto; height: 2px; background: var(--gold); opacity: .6; }
+.strand + .strand > div::after { content: ""; position: absolute; left: -19px; top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+.beads button { position: relative; display: grid; place-items: center; width: 42px; height: 48px; }
+.beads button span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--violet); background: var(--page); color: var(--violet); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.beads button:hover span { background: var(--violet-wash); }
+.beads .passed span { background: var(--violet-wash); }
+.beads [aria-current] span, .beads [aria-current]:hover span { background: var(--violet); color: var(--page); box-shadow: 0 0 0 3px var(--page), 0 0 0 5px var(--gold); transform: scale(1.12); }
+.beads p { min-height: 24px; text-align: center; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .string { scroll-behavior: smooth; }
+  .beads button span { transition: transform .25s, background-color .25s, color .25s, box-shadow .25s; }
+}
+.dua { padding: 16px 0 18px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--bar) + 111px); outline: 0; }
+.dua header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.dua.current .star { color: var(--violet); }
+.dua.current .star::before, .dua.current .star::after { border-color: var(--violet); opacity: 1; }
 .dua h3 { font-size: 17px; font-weight: 600; }
 .dua .times { color: var(--gold); font-weight: 500; font-size: 15px; }
 .dua p { margin-bottom: 8px; }
 .dua .roman { color: var(--soft); font-style: italic; }
 .dua .note b { color: var(--gold); font-weight: 600; }
 .about-sources li { margin-bottom: 8px; color: var(--soft); max-width: 68ch; }
+
+#namaz h1 + .note + .beads + h2 { margin-top: 28px; }
+#namaz .note a { margin-inline: 0 12px; }
+.plain-list { max-width: 68ch; padding-inline-start: 22px; }
+.plain-list li { margin-bottom: 8px; }
+#namaz :is(.note, .plain-list)[lang=ur] { max-width: none; }
+ul.plain-list { list-style: disc; }
+ol.plain-list { list-style: decimal; }
+.plain-list li::marker { color: var(--gold); }
+#namaz details { border-top: 1px solid var(--line); padding: 12px 0; }
+#namaz summary { color: var(--violet); font-weight: 500; cursor: pointer; }
+#namaz details[open] summary { margin-bottom: 10px; }
+.times-table { overflow-x: auto; margin-bottom: 10px; }
+.times-table table { width: 100%; border-collapse: collapse; }
+.times-table :is(th, td) { padding: 8px 14px 8px 0; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+.times-table [lang=ur] :is(th, td) { padding: 8px 0 8px 14px; }
+.times-table th { font-weight: 600; }
+.how { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 20px; margin: 10px 0 6px; }
+.pose { display: block; width: 100%; padding: 8px; border-radius: 10px; background: var(--side); fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pose .body { stroke: var(--violet); stroke-width: 11; }
+.pose circle { fill: var(--violet); stroke: none; }
+.pose .arm { stroke: var(--gold); stroke-width: 4.5; }
+.pose .mat { stroke: var(--line); stroke-width: 3; }
+.recite-this { margin-top: 14px; }
+.recite-this h4 { margin: 0; color: var(--gold); font-size: 15px; font-weight: 600; }
+.line { padding: 6px 0; }
+.line + .line { border-top: 1px dashed var(--line); }
+.dua .line p { margin-bottom: 4px; }
+@media (max-width: 480px) { .how { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: start; } }
 
 /* Books page */
 .books .layout { grid-template-columns: minmax(0, 1fr); }
@@ -457,10 +524,11 @@ progress::-moz-progress-bar { background: var(--violet); }
 }
 /* Where there are many tools, they get their own row before they run out of space. */
 @media (min-width: 761px) and (max-width: 1180px) {
-  .pages a { padding: 4px 7px; }
-  body:not(.home, .choosing, .adhkar, .names-page, .books, .asking) { --bar: 100px; }
-  body:not(.home, .choosing, .adhkar, .names-page, .books, .asking) .bar { flex-wrap: wrap; gap: 0 16px; padding: 8px 20px; }
-  body:not(.home, .choosing, .adhkar, .names-page, .books, .asking) .tools { width: 100%; margin: 0; }
+  .pages { gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .pages a { padding: 4px 5px; }
+  body:not(.home, .choosing, .adhkar, .namaz-page, .names-page, .books, .asking) { --bar: 100px; }
+  body:not(.home, .choosing, .adhkar, .namaz-page, .names-page, .books, .asking) .bar { flex-wrap: wrap; gap: 0 16px; padding: 8px 20px; }
+  body:not(.home, .choosing, .adhkar, .namaz-page, .names-page, .books, .asking) .tools { width: 100%; margin: 0; }
 }
 @media (max-width: 760px) {
   body { --bar: 96px; }

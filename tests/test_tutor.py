@@ -279,10 +279,14 @@ def test_recite_api(tutor, monkeypatch):
 def test_the_word_list_has_every_word_of_the_verse():
     known = set()
     for verse, words in lessons.course().items():
-        step = next(s for s in lessons.verse_steps(verse, known, lambda key: ()) if s["kind"] == "words")
-        shown = lessons.show(step, "en")["words"]
-        assert [w["parts"] for w in shown] == [w["parts"] for w in words]
-        known |= {w["key"] for w in words}
+        until = 0
+        while until is not None:  # a long verse is learned in parts
+            step = lessons.verse_steps(verse, known, lambda key: ())[1]
+            until = step.get("until")
+            shown = lessons.show(step, "en")["words"]
+            assert [w["parts"] for w in shown] == [w["parts"] for w in words[:until]]
+            known |= {lessons.find(r)["key"] for r in step["refs"]}
+        assert {w["key"] for w in words} <= known
     second = lessons.verse_steps((1, 2), {lessons.find((1, 1, 2))["key"]}, lambda key: ())[1]
     assert [w["seen"] for w in lessons.show(second, "en")["words"]] == [False, True, False, False]
 
@@ -320,3 +324,96 @@ def test_a_skipped_verse_comes_last_or_when_asked_for(tutor, monkeypatch):
         tutor.sleep()
     progress = tutor.progress("en")
     assert progress["next_verse"] is None and progress["skipped"] == []
+
+
+# ---------- Learning by juz or by dua ----------
+
+
+def test_every_verse_and_dua_can_be_taught():
+    assert sum(count for *_, count in lessons.juz_starts()) == 6236
+    for number, (surah, verse, count) in enumerate(lessons.juz_starts(), 1):
+        assert lessons.juz_of((surah, verse)) == number
+    verses = lessons.juz(1)
+    assert len(verses) == 148 and list(verses)[0] == (1, 1) and list(verses)[-1] == (2, 141)
+    for verse in [*list(verses)[::9], *lessons.duas()]:
+        for word in lessons.words_of(verse):
+            assert all(word["meanings"].get(lang) for lang in LANGS), word
+            options = [lessons.find(r) for r in lessons.choices(word["ref"])]
+            assert len({w["key"] for w in options}) == 4
+            for lang in LANGS:
+                assert len({w["meanings"][lang] for w in options}) == 4
+    assert not lessons.exists((2, 300)) and not lessons.exists((0, 999))
+
+
+def test_every_dua_can_be_learned_and_the_next_one_follows(tutor):
+    for number in lessons.dua_details():
+        tutor.choose("dua", number)
+        for _ in range(12):  # a long dua takes some lessons
+            done, _ = study(tutor)
+            tutor.sleep()
+            if done["passed"]:
+                break
+            assert done["started"] == [lessons.dua_details()[number]["title"]]
+        assert done["passed"] == [lessons.dua_details()[number]["title"]]
+    progress = tutor.progress("ur")
+    assert all(d["passed"] for d in progress["duas"]) and progress["next_verse"] is None
+    tutor.choose("dua", 7)  # practise again, and nothing is lost by failing
+    assert tutor.progress("en")["next_verse"] == "Istighfar"
+    study(tutor, wrong_answer)
+    assert all(d["passed"] for d in tutor.progress("en")["duas"])
+
+
+def test_all_paths_share_one_memory(tutor):
+    tutor.choose("juz", 1)
+    done, _ = study(tutor)
+    assert done["passed"][0] == "Al-Fatihah 1:1"
+    known = tutor.progress("en")["words"]["known"]
+    tutor.choose("course")
+    progress = tutor.progress("en")
+    assert progress["words"]["known"] == known and progress["surahs"][0]["passed"] == len(done["passed"])
+    assert progress["next_verse"] == f"Al-Fatihah 1:{len(done['passed']) + 1}"
+    # Words of a verse outside the course come back for review in the course as well.
+    tutor.choose("juz", 2)
+    assert tutor.progress("en")["next_verse"] == "Al-Baqarah 2:142"
+    study(tutor)
+    tutor.choose("course")
+    tutor.sleep(5)
+    assert tutor.progress("en")["due"] > known
+    study(tutor)
+
+
+def test_each_path_keeps_its_own_unfinished_lesson(tutor, tmp_path):
+    views = {}
+    for path in (("course", None), ("juz", 30), ("dua", 8)):
+        tutor.choose(*path)
+        view = tutor.start("en")
+        views[path] = tutor.answer(view["lesson"], 0, True, "en")
+    again = Learner(tmp_path)
+    for path, view in views.items():
+        again.choose(*path)
+        now = again.start("en")
+        assert (now["lesson"], now["number"]) == (view["lesson"], 1)
+    progress = again.progress("en")
+    assert [j["number"] for j in progress["juz"] if j["open"]] == [30]
+    assert [d["id"] for d in progress["duas"] if d["open"]] == [8]
+
+
+def test_a_long_verse_is_learned_in_parts(tutor):
+    tutor.choose("juz", 3)  # starts with 2:253
+    done, kinds = study(tutor)
+    assert done["started"] == ["Al-Baqarah 2:253"] and not done["passed"] and "tarjuma" not in kinds
+    for _ in range(6):
+        done, kinds = study(tutor)
+        if done["passed"]:
+            break
+    assert done["passed"][0] == "Al-Baqarah 2:253" and "tarjuma" in kinds
+
+
+def test_path_api(tutor, monkeypatch):
+    monkeypatch.setattr(api, "TUTOR", tutor)
+    client = TestClient(api.app)
+    assert client.get("/api/tutor").json()["path"] == {"kind": "course"}
+    assert client.post("/api/tutor/path", json={"kind": "juz", "number": 5}).json()["path"] == {"kind": "juz", "number": 5}
+    for body in ({"kind": "juz", "number": 31}, {"kind": "juz"}, {"kind": "dua", "number": 999}):
+        assert client.post("/api/tutor/path", json=body).status_code == 404
+    assert client.post("/api/tutor/path", json={"kind": "course"}).json()["path"] == {"kind": "course"}

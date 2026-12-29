@@ -12,6 +12,7 @@ const { createTutor, verseOf } = await import(`${folder}/lessons.js`);
 const { words, reviews } = read(expected);
 const info = read(`${folder}/data/info.json`);
 const course = read(`${folder}/data/course.json`);
+const duas = read(`${folder}/data/duas.json`);
 
 const symbols = createSymbols(info.tables);
 for (const { text, markup, coloured, letters, rules } of words) {
@@ -35,6 +36,8 @@ const saved = new Map();
 let now = new Date('2026-12-28T12:00').getTime();
 const options = {
   course,
+  duas,
+  loadJuz: async (n) => read(`${folder}/data/juz/${n}.json`),
   letterNames: Object.fromEntries(Object.entries(info.tables.letters).map(([c, [name]]) => [c, name])),
   surahName: (id) => info.surahs[id - 1].name,
   storage: { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) },
@@ -115,4 +118,63 @@ assert.throws(() => tutor.restore('{"a":1}'));
 tutor.restore(file);
 assert.deepEqual(await tutor.progress('en'), done);
 assert.ok(new Set(course.words.map(([id]) => verseOf(id))).size === 261);
+
+/* ---------- By juz and by dua ---------- */
+
+const open = () => { const s = stored(); return s.path.kind === 'course' ? s.lesson : s.lessons[`${s.path.kind}:${s.path.number}`]; };
+async function study(by, answerWith = answerFor) {
+  let shown = await by.start('en');
+  while (!shown.done) shown = await by.answer({ lesson: shown.lesson, number: shown.number, answer: answerWith(open().steps[open().at]) }, 'en');
+  return shown.done;
+}
+// Progress saved before there were paths still opens.
+const old = JSON.parse(file);
+for (const key of ['path', 'juz', 'lessons']) delete old[key];
+tutor.restore(JSON.stringify(old));
+assert.deepEqual((await tutor.progress('en')).path, { kind: 'course' });
+assert.equal((await tutor.progress('en')).words.seen, done.words.seen);
+
+saved.clear();
+await assert.rejects(tutor.choose({ kind: 'juz', number: 31 }), { status: 404 });
+await tutor.choose({ kind: 'juz', number: 3 }); // starts with 2:253, which takes some lessons
+const first = await study(tutor);
+assert.deepEqual([first.started.length, first.passed.length], [1, 0]);
+let parts = 1;
+while (!(await study(tutor)).passed.length) assert.ok((parts += 1) < 8);
+assert.ok((await tutor.progress('en')).juz[2].passed >= 1);
+// After a reload, the words of the juz come back in the course.
+now += 10 * 86400000;
+const reloaded = createTutor(options);
+const learned = (await reloaded.progress('en')).words.known;
+await reloaded.choose({ kind: 'course' });
+assert.equal((await reloaded.progress('en')).words.known, learned);
+assert.ok((await reloaded.progress('en')).due > 0);
+await study(reloaded);
+// Each path keeps its own unfinished lesson.
+const begun = {};
+for (const path of [{ kind: 'juz', number: 30 }, { kind: 'dua', number: 8 }, { kind: 'course' }]) {
+  await reloaded.choose(path);
+  const shown = await reloaded.start('en');
+  begun[JSON.stringify(path)] = [shown.lesson, (await reloaded.answer({ lesson: shown.lesson, number: 0, answer: answerFor(open().steps[0]) }, 'en')).number];
+}
+for (const [path, place] of Object.entries(begun)) {
+  await reloaded.choose(JSON.parse(path));
+  const shown = await reloaded.start('en');
+  assert.deepEqual([shown.lesson, shown.number], place);
+}
+for (const { id, title } of duas.duas) {
+  await reloaded.choose({ kind: 'dua', number: id });
+  let result;
+  for (let n = 0; !result?.passed.length; n += 1) { result = await study(reloaded); assert.ok(n < 12); }
+  assert.deepEqual(result.passed, [title]);
+}
+assert.ok((await reloaded.progress('en')).duas.every((d) => d.passed));
+await reloaded.choose({ kind: 'dua', number: 7 }); // practise again: failing it does not undo it
+await study(reloaded, () => null);
+assert.ok((await reloaded.progress('en')).duas.every((d) => d.passed));
+// Every juz has all its verses.
+for (const [i, [surah, verse, count]] of course.juz.entries()) {
+  const list = [...new Set(read(`${folder}/data/juz/${i + 1}.json`).words.map(([id]) => verseOf(id)))];
+  assert.deepEqual([list[0], list.length], [`${surah}:${verse}`, count]);
+}
 console.log(`${words.length} words, ${reviews.length} histories, ${lessons} lessons`);

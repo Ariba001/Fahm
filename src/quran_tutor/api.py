@@ -226,6 +226,21 @@ def save_level(body: CheckAnswers, lang: Language = "en"):
     return TUTOR.progress(lang)
 
 
+class LearningPath(BaseModel):
+    kind: Literal["course", "juz", "dua"]
+    number: int | None = None
+
+
+@app.post("/api/tutor/path")
+def choose_path(body: LearningPath, lang: Language = "en"):
+    """Follow the course, a juz or a dua. Nothing learned so far is lost."""
+    known = {"course": [None], "juz": range(1, 31), "dua": lessons.dua_details()}
+    if body.number not in known[body.kind]:
+        raise HTTPException(404, "There is no such juz or dua")
+    TUTOR.choose(body.kind, body.number)
+    return TUTOR.progress(lang)
+
+
 @app.post("/api/tutor/lesson")
 def lesson(lang: Language = "en"):
     """Start a lesson, or go on with the unfinished one."""
@@ -249,8 +264,8 @@ class OwnTranslation(BaseModel):
 @app.post("/api/tutor/translation")
 def check_translation(body: OwnTranslation, lang: Language = "en"):
     """Compare the learner's own translation with the verse. Nothing is saved or scored."""
-    if (body.surah, body.verse) not in lessons.course():
-        raise HTTPException(404, "This verse is not in the course")
+    if body.surah == lessons.DUA or not lessons.exists((body.surah, body.verse)):
+        raise HTTPException(404, "There is no such verse")
     if not body.text.strip():
         raise HTTPException(422, "Nothing was written")
     try:

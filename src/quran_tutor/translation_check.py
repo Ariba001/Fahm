@@ -41,7 +41,7 @@ Rules:
 def compare(verse, text, lang):
     """{"understood": ..., "missing": [word, ...], "wrong": [word, ...]}"""
     shown = lessons.show_verse(verse, lang)
-    english = [w["meanings"]["en"] for w in lessons.course()[verse]]
+    english = [w["meanings"]["en"] for w in lessons.words_of(verse)]
     words = "\n".join(
         f"{w['position']}. {en}" + ("" if lang == "en" else f" / {w['meaning']}")
         for w, en in zip(shown["words"], english)
