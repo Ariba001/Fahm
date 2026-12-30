@@ -110,10 +110,14 @@ $('#home').addEventListener('click', (event) => {
   const book = event.target.closest('.book');
   if (!book || event.ctrlKey || event.metaKey || event.shiftKey || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   event.preventDefault();
+  openBook(book);
+});
+
+function openBook(book) {
   if (book.classList.contains('open')) return;
   book.classList.add('open');
   setTimeout(() => { if (book.classList.contains('open') && !$('#home').hidden) location.hash = '#/reflect'; }, 1700);
-});
+}
 
 /* ---------- Surahs page ---------- */
 
@@ -1014,6 +1018,11 @@ try {
   [surahs, { available: canListen }] = await Promise.all([get('/api/surahs'), get('/api/recite')]);
   renderSurahs();
   await route();
+  // On a phone the book opens by itself, once: Home stays open when you come back to it.
+  if (!$('#home').hidden && matchMedia('(max-width: 760px)').matches) {
+    $('.book').getBoundingClientRect(); // draws it closed first, so that it turns
+    openBook($('.book'));
+  }
 } catch {
   $('#reader').innerHTML = '<p class="empty">The app could not start. Check your connection or start the server, then reload this page.</p>';
 }
