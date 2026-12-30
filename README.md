@@ -8,7 +8,8 @@ Learn to read, pronounce and understand the Quran, word by word.
 - A home page with a mushaf that opens onto the list of surahs
 - All 114 surahs in a word-by-word or plain reading view
 - Meanings and translations in English, Urdu and Hindi
-- Tap a word to see its letters, vowel marks, tajweed rules, stop sign, root and grammar
+- Every surah has a page with its whole Urdu translation. While its Urdu audio plays, the Hindi is shown under each verse
+- Tap a word to open a card with its letters, vowel marks, tajweed rules, stop sign, root and grammar
 - See how the same word is translated in other surahs. For example, *ummah* is
   "period" in 12:45 and "nation" or "religion" elsewhere
 - **Explain this word:** a team of AI agents studies the word and explains its meanings
@@ -32,7 +33,8 @@ Learn to read, pronounce and understand the Quran, word by word.
   The nasheed plays from YouTube. The list is in `web/names.js`
 - **Books:** the Quran, tafsir and hadith books behind the references, to read online or as PDFs.
   Only links are kept, in `web/books.js`
-- Recitation by Mishary Alafasy with each word highlighted as it is read. While listening you can
+- Recitation by Mishary Alafasy with each word highlighted as it is read, the Urdu translation read by
+  Shamshad Ali Khan (from EveryAyah), or each verse in Arabic and then in Urdu. While listening you can
   pause, go back 5 seconds, or move to the previous or next verse
 - A guide to every sign used in the text
 

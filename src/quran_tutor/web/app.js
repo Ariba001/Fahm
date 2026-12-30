@@ -10,13 +10,14 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => escapes[c]);
 
-const settings = { mode: 'words', colours: true, lang: 'en', ...load() };
+const settings = { mode: 'words', colours: true, lang: 'en', voice: 'ar', ...load() };
 const audio = new Audio();
 let surahs = [];
 let current = { id: null, lang: null, verses: [] };
+let section = 'verses'; // or 'urdu', the whole surah in Urdu
 let canListen = false; // is the speech model installed?
 let reciting = null; // { number, close }
-let playing = null; // { verse, keepGoing }
+let playing = null; // { verse, keepGoing, voice, tracks, track }
 let waiting = []; // the sounds to play after this one
 const BACK = 5; // seconds
 
@@ -34,6 +35,7 @@ const arabic = (parts) => parts
   .map(([text, family]) => (family ? `<span class="${family}">${esc(text)}</span>` : esc(text)))
   .join('');
 const arabicNumber = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+const urduNumber = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 
 /* ---------- Navigation ---------- */
 
@@ -200,20 +202,37 @@ function renderSurah(surah, data) {
     <div class="title">
       <h1 class="ar" lang="ar">${esc(surah.arabic)}</h1>
       <p>${esc(surah.name)}, “${esc(surah.meaning)}”. ${surah.verses} verses, revealed in ${surah.place === 'makkah' ? 'Makkah' : 'Madinah'}.</p>
-      <button data-play-surah>Listen to surah</button>
+      <div class="listen">
+        <button class="primary" data-play-surah>Listen to surah</button>
+        <div class="segmented" id="voice" role="group" aria-label="Listen in">
+          <button data-voice="ar">Arabic</button>
+          <button data-voice="ur" lang="ur">اردو</button>
+          <button data-voice="both">Both</button>
+        </div>
+      </div>
+      <div class="segmented" id="sections" role="group" aria-label="Show the surah as">
+        <button data-section="verses">Verse by verse</button>
+        <button data-section="urdu" lang="ur">اردو ترجمہ</button>
+      </div>
     </div>
     ${surah.bismillah ? '<p class="bismillah ar" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَـٰنِ ٱلرَّحِيمِ</p>' : ''}
+    <section id="urdu" hidden></section>
+    <section id="verses">
+    <p class="note hint">Tap any word to see its letters, sound, root and meanings.</p>
     ${data.verses.map((v) => `
       <article class="verse" id="v${v.number}">
         <div class="verse-head"><b>${surah.id}:${v.number}</b>
-          <button class="plain" data-play="${v.number}">Listen</button>
+          <button class="plain" data-play="${v.number}" data-label="Listen">Listen</button>
+          <button class="plain" data-play="${v.number}" data-in="ur" data-label="Urdu audio">Urdu audio</button>
           ${canListen ? `<button class="plain" data-open-recite="${v.number}">Recite</button>` : ''}</div>
         <div class="words">${words(v)}<span class="end" lang="ar">﴿${arabicNumber(v.number)}﴾</span></div>
         <p class="meaning" lang="${lang}">${esc(v.translation)}</p>
       </article>`).join('')}
     <p class="source">Arabic text: <a href="https://tanzil.net">Tanzil Project</a>.
       Translation: ${esc(data.source)}, via Quran.com. Recitation: Mishary Alafasy.
+      ${URDU_CREDIT}
       Grammar: <a href="https://corpus.quran.com">Quranic Arabic Corpus</a>.</p>
+    </section>
     <div id="player" role="group" aria-label="Listening" hidden>
       <b></b>
       <button data-player="previous">Previous verse</button>
@@ -222,7 +241,61 @@ function renderSurah(surah, data) {
       <button data-player="next">Next verse</button>
       <button data-player="stop">Stop</button>
     </div>`;
+  showVoice();
 }
+
+/* The verses with their words, or the whole surah in Urdu. The Urdu is loaded when it is first opened. */
+async function showSection(name) {
+  section = name;
+  for (const button of $('#sections').children) button.setAttribute('aria-pressed', button.dataset.section === name);
+  $('#verses').hidden = name !== 'verses';
+  const box = $('#urdu');
+  box.hidden = name !== 'urdu';
+  if (box.hidden) return;
+  if (box.dataset.state) return showHindi();
+  box.dataset.state = 'loading';
+  box.innerHTML = '<p class="note" role="status">Loading the Urdu translation…</p>';
+  try {
+    const surah = surahs.find((s) => s.id === current.id);
+    const { source, verses } = await get(`/api/surahs/${surah.id}?lang=ur`);
+    box.innerHTML = `
+      <div class="urdu-page" lang="ur">
+        <h2>سورۃ <span class="ar" lang="ar">${esc(surah.arabic)}</span> <small>اردو ترجمہ</small></h2>
+        <ol>${verses.map((v) => `<li id="u${v.number}">
+          <button class="star" data-verse="${v.number}" aria-label="Verse ${v.number} in Arabic" title="Show in Arabic">${urduNumber(v.number)}</button>
+          <div><p>${esc(v.translation)}</p>
+            <button class="hear" lang="ur" data-play="${v.number}" data-in="ur" data-label="سنیں" data-stop="روکیں">سنیں</button></div></li>`).join('')}</ol>
+      </div>
+      <p class="source">Urdu translation: ${esc(source)}, via Quran.com. ${URDU_CREDIT} Tap a verse number to see its Arabic.</p>`;
+    showPlaying();
+  } catch {
+    delete box.dataset.state;
+    box.innerHTML = '<p class="empty">The Urdu translation could not be loaded. Check your connection, then <button class="plain" data-section="urdu">try again</button>.</p>';
+  }
+}
+
+/* On the Urdu page, the Hindi is under each verse while the Urdu is read aloud. It is loaded the first time. */
+async function showHindi() {
+  const box = $('#urdu');
+  const page = $('.urdu-page', box);
+  if (!page) return;
+  const wanted = Boolean(playing?.tracks.includes('ur'));
+  page.classList.toggle('with-hindi', wanted);
+  if (!wanted || section !== 'urdu' || page.dataset.hindi) return;
+  page.dataset.hindi = 'loading';
+  try {
+    const { source, verses } = await get(`/api/surahs/${current.id}?lang=hi`);
+    if (!page.isConnected) return; // another surah was opened meanwhile
+    for (const v of verses) $(`#u${v.number} p`, page).insertAdjacentHTML('afterend', `<p class="hindi" lang="hi">${esc(v.translation)}</p>`);
+    $('.source', box).insertAdjacentHTML('beforeend', ` Hindi translation: ${esc(source)}, via Quran.com.`);
+    if (playing?.keepGoing) shownVerse(playing.verse.number)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } catch {
+    delete page.dataset.hindi; // tried again with the next verse
+  }
+}
+
+/* The verse as it is shown now, in either section. */
+const shownVerse = (number) => $(`#${section === 'urdu' ? 'u' : 'v'}${number}`);
 
 function closeRecite() {
   reciting?.close();
@@ -245,6 +318,7 @@ function openRecite(number) {
 }
 
 async function route() {
+  if (!location.hash.split('/')[3]) closeWord(); // the address names no word
   const isAsk = location.hash === '#/ask';
   const isProphets = location.hash.startsWith('#/prophets');
   const isLearn = location.hash === '#/learn';
@@ -352,8 +426,6 @@ async function route() {
   if (current.id !== surah.id || current.lang !== settings.lang) {
     if (current.id !== surah.id) {
       stop();
-      closePanel();
-      if (!wordId) emptyPanel();
     }
     const { lang } = settings;
     let data;
@@ -366,6 +438,7 @@ async function route() {
     if (location.hash.split('/')[1] !== id) return; // moved on while loading
     current = { id: surah.id, lang, verses: data.verses };
     renderSurah(surah, data);
+    showSection(verse ? 'verses' : section);
     renderSurahs();
     $('#surah-list [aria-current]')?.scrollIntoView({ block: 'nearest' });
     scrollTo(0, 0);
@@ -374,6 +447,7 @@ async function route() {
   settings.last = surah.id; // for Continue on the Surahs page
   localStorage.setItem('settings', JSON.stringify(settings));
   if (verse) {
+    if (section !== 'verses') showSection('verses');
     const target = $(`#v${+verse}`);
     target?.scrollIntoView();
     // Lines change height when the Arabic font arrives, so settle the position again.
@@ -382,7 +456,7 @@ async function route() {
   if (wordId) showWord(+wordId);
 }
 
-/* ---------- Word panel ---------- */
+/* ---------- Word card ---------- */
 
 const rows = (items, symbol, body) => `<ul class="rows">${items.map((item) => `
   <li><span class="ar" lang="ar">${symbol(item)}</span><div>${body(item)}</div></li>`).join('')}</ul>`;
@@ -390,32 +464,39 @@ const onCarrier = (mark) => `ـ${esc(mark.char)}`;
 const named = (item) => `<strong>${esc(item.name)}</strong><p>${esc(item.how)}</p>`;
 const stopSign = (s) => `<strong>${esc(s.name)}</strong> <span class="action ${s.action}">${esc(s.label)}</span><p>${esc(s.how)}</p>`;
 
-function emptyPanel() {
-  $('#word').innerHTML = `<h3>Tap any word</h3>
-    <p class="note">You will see its letters, how to say it, its root, and what the same word means in other surahs.</p>`;
-}
+const wordHead = ({ surah, verse, parts, say, meaning, lang }) => `<header>
+    <p class="place">${esc(surahs[surah - 1].name)} ${surah}:${verse}</p>
+    <p class="big ar" lang="ar">${arabic(parts)}</p>
+    ${say ? `<p class="say">${esc(say)}</p>` : ''}
+    <p class="main" lang="${lang}">${esc(meaning)}</p>`;
+
+let wanted = null; // the word of the open card
 
 async function showWord(id) {
-  let w;
-  try { w = await get(`/api/words/${id}`); } catch {
-    $('#word').innerHTML = '<p class="note">This word could not be loaded. Try again.</p>';
-    return;
-  }
+  wanted = id;
+  const dialog = $('#word');
+  const card = $('#word-card');
   document.querySelectorAll('.w[aria-pressed=true]').forEach((el) => el.setAttribute('aria-pressed', 'false'));
   $(`.w[data-word="${id}"]`)?.setAttribute('aria-pressed', 'true');
+  // What the page already knows is shown at once, and the rest when it arrives.
+  const verse = current.verses.find((v) => v.words.some((w) => w.id === id));
+  const known = verse?.words.find((w) => w.id === id);
+  card.innerHTML = `${known ? `${wordHead({ surah: current.id, verse: verse.number, ...known, lang: settings.lang })}</header>` : ''}<p class="note wait" role="status">Loading this word…</p>`;
+  if (!dialog.open) dialog.showModal();
+  card.scrollTop = 0;
+  let w;
+  try { w = await get(`/api/words/${id}`); } catch {
+    if (wanted === id) $('.wait', card).innerHTML = `This word could not be loaded. <button class="plain" data-word="${id}">Try again</button>`;
+    return;
+  }
+  if (wanted !== id) return; // closed, or another word was opened meanwhile
   const lang = w.meanings[settings.lang] ? settings.lang : 'en';
   const { total, groups } = w.occurrences;
   const letters = (l) => `<strong>${esc(l.name)}</strong>${l.say ? `<em>${esc(l.say)}</em>` : ''}
     <p>${esc(l.how)}${l.marks.map((m) => `<br><strong>${esc(m.name)}:</strong> ${esc(m.how)}`).join('')}</p>`;
-  const panel = $('#word');
-  panel.innerHTML = `
-    <button class="plain close" data-close>Close</button>
-    <p class="big ar" lang="ar">${arabic(w.parts)}</p>
-    <p class="say">${esc(w.transliteration)}</p>
-    <p class="main" lang="${lang}">${esc(w.meanings[lang])}</p>
-    <div class="actions">
-      ${w.audio ? `<button class="plain" data-say="${esc(w.audio)}">Hear this word</button>` : ''}
-    </div>
+  card.innerHTML = `${wordHead({ surah: w.surah, verse: w.verse, parts: w.parts, say: w.transliteration, meaning: w.meanings[lang], lang })}
+      ${w.audio ? `<button class="hear" data-say="${esc(w.audio)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>Hear this word</button>` : ''}
+    </header>
     <section id="study"><button class="primary" data-explain="${w.id}">Explain this word</button></section>
     ${w.stops.length ? `<section><h3>At this word</h3>${rows(w.stops, onCarrier, stopSign)}</section>` : ''}
     ${w.places.length ? `<section><h3>Page sign</h3>${rows(w.places, (p) => esc(p.char), named)}</section>` : ''}
@@ -434,8 +515,6 @@ async function showWord(id) {
       </details>`).join('')}
       ${groups.length > 12 ? `<p class="note">And ${groups.length - 12} rarer translations.</p>` : ''}
     </section>` : ''}`;
-  panel.classList.add('open');
-  panel.scrollTop = 0;
 }
 
 const steps = {
@@ -512,9 +591,17 @@ function studyHtml(study, lang) {
     <p class="note">Written by AI from ${study.studied} of ${study.total} uses. Check important points with a teacher.</p>`;
 }
 
-function closePanel() {
-  $('#word').classList.remove('open');
+function closeWord() {
+  if ($('#word').open) $('#word').close();
 }
+
+$('#word').addEventListener('close', () => { // also after the Escape key
+  wanted = null;
+  document.querySelectorAll('.w[aria-pressed=true]').forEach((el) => el.setAttribute('aria-pressed', 'false'));
+  // Without the word in the address, its link works again and the card stays closed.
+  const [, verse] = location.hash.match(/^(#\/\d+\/\d+)\/\d+$/) ?? [];
+  if (verse) history.replaceState(history.state, '', verse);
+});
 
 /* ---------- Ask page ---------- */
 
@@ -861,25 +948,68 @@ async function showSigns() {
 
 /* ---------- Audio ---------- */
 
-function play(number, keepGoing = false) {
+// The Urdu translation read aloud, one file for each verse.
+const URDU_AUDIO = 'https://everyayah.com/data/translations/urdu_shamshad_ali_khan_46kbps/';
+const URDU_CREDIT = 'Urdu audio: Shamshad Ali Khan, via <a href="https://everyayah.com">EveryAyah</a>.';
+const TRACKS = { ar: ['ar'], ur: ['ur'], both: ['ar', 'ur'] };
+const threeDigits = (n) => String(n).padStart(3, '0');
+const urduAudio = (surah, verse) => `${URDU_AUDIO}${threeDigits(surah)}${threeDigits(verse)}.mp3`;
+
+function play(number, keepGoing = false, voice = settings.voice) {
   const verse = current.verses[number - 1];
   if (!verse) return stop();
   stop();
-  playing = { verse, keepGoing };
-  audio.src = verse.audio;
-  audio.play().catch((error) => {
-    if (error.name !== 'AbortError') { stop(); $(`[data-play="${number}"]`).textContent = 'Audio unavailable'; }
-  });
-  $(`[data-play="${number}"]`).textContent = 'Stop';
+  playing = { verse, keepGoing, voice, tracks: TRACKS[voice] ?? TRACKS.ar, track: 0 };
   $('#player').hidden = false;
-  $('#player b').textContent = `${current.id}:${number}`;
   $('[data-player=previous]').disabled = number === 1;
   $('[data-player=next]').disabled = number === current.verses.length;
-  if (keepGoing) {
-    $('[data-play-surah]').textContent = 'Stop listening';
-    $(`#v${number}`).scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }
-  requestAnimationFrame(highlight);
+  startTrack(0);
+  if (keepGoing) shownVerse(number)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // after the Hindi has its place
+}
+
+/* The verse in Arabic or in Urdu. With both, one follows the other. */
+function startTrack(track) {
+  const now = playing;
+  const { verse, tracks } = now;
+  now.track = track;
+  audio.src = tracks[track] === 'ur' ? urduAudio(current.id, verse.number) : verse.audio;
+  audio.play().catch((error) => {
+    if (error.name === 'AbortError' || playing !== now) return;
+    stop();
+    document.querySelectorAll(`[data-play="${verse.number}"]`).forEach((el) => {
+      if ((el.dataset.in ?? now.voice) === now.voice) el.textContent = 'Audio unavailable';
+    });
+  });
+  $('#player b').textContent = `${current.id}:${verse.number} ${tracks[track] === 'ur' ? 'Urdu' : 'Arabic'}`;
+  showPlaying();
+  cancelAnimationFrame(drawing);
+  highlight();
+}
+
+/* The buttons and the verse that is read, after any change. */
+function showPlaying() {
+  document.querySelectorAll('[data-play]').forEach((el) => {
+    el.textContent = isPlaying(el) ? el.dataset.stop ?? 'Stop' : el.dataset.label;
+  });
+  $('[data-play-surah]').textContent = playing?.keepGoing ? 'Stop listening' : 'Listen to surah';
+  document.querySelectorAll('.playing').forEach((el) => el.classList.remove('playing'));
+  showHindi();
+  if (!playing) return;
+  $(`#u${playing.verse.number}`)?.classList.add('playing');
+  // The Urdu has no times for its words, so its whole verse is marked.
+  if (playing.tracks[playing.track] === 'ur') $(`#v${playing.verse.number} .words`)?.classList.add('playing');
+}
+const isPlaying = (button) => playing?.verse.number === +button.dataset.play && playing.voice === (button.dataset.in ?? settings.voice);
+
+function showVoice() {
+  for (const button of $('#voice')?.children ?? []) button.setAttribute('aria-pressed', button.dataset.voice === settings.voice);
+}
+
+function chooseVoice(voice) {
+  settings.voice = voice;
+  applySettings();
+  showVoice();
+  if (playing) play(playing.verse.number, playing.keepGoing);
 }
 
 /* One word, or a name of several words, one after the other. */
@@ -893,25 +1023,24 @@ function stop() {
   audio.pause();
   waiting = [];
   if (!playing) return;
-  $(`[data-play="${playing.verse.number}"]`).textContent = 'Listen';
-  $('[data-play-surah]').textContent = 'Listen to surah';
-  $('#player').hidden = true;
-  document.querySelectorAll('.w.playing').forEach((el) => el.classList.remove('playing'));
   playing = null;
+  $('#player').hidden = true;
+  showPlaying();
 }
 
 /* Another verse, still going on to the end of the surah if that was asked. */
 function jump(number) {
-  play(number, playing.keepGoing);
-  $(`#v${number}`).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  play(number, playing.keepGoing, playing.voice);
+  shownVerse(number)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 const player = {
   previous: () => jump(playing.verse.number - 1),
   next: () => jump(playing.verse.number + 1),
-  // At the start of a verse, back means the verse before it.
+  // At the start of a verse, back means the verse before it. At the start of its Urdu, the Arabic.
   back: () => {
-    if (audio.currentTime < 1.5 && playing.verse.number > 1) player.previous();
+    if (audio.currentTime < 1.5 && playing.track > 0) startTrack(playing.track - 1);
+    else if (audio.currentTime < 1.5 && playing.verse.number > 1) player.previous();
     else audio.currentTime = Math.max(0, audio.currentTime - BACK);
   },
   pause: () => { if (audio.paused) audio.play().catch(() => stop()); else audio.pause(); },
@@ -925,21 +1054,23 @@ function showPaused() {
 audio.addEventListener('play', showPaused);
 audio.addEventListener('pause', showPaused);
 
+let drawing = 0;
 function highlight() {
-  if (!playing) return;
+  if (playing?.tracks[playing.track] !== 'ar') return;
   const now = audio.currentTime * 1000;
   const segment = playing.verse.segments.findLast(([, start]) => start <= now);
   for (const el of document.querySelectorAll(`#v${playing.verse.number} .w`)) {
     el.classList.toggle('playing', +el.dataset.position === segment?.[0]);
   }
-  requestAnimationFrame(highlight);
+  drawing = requestAnimationFrame(highlight);
 }
 
 audio.addEventListener('ended', () => {
   if (waiting.length) { audio.src = waiting.shift(); audio.play().catch(() => { waiting = []; }); return; }
   if (!playing) return;
-  const { verse, keepGoing } = playing;
-  if (keepGoing && verse.number < current.verses.length) play(verse.number + 1, true);
+  const { verse, keepGoing, voice, tracks, track } = playing;
+  if (track + 1 < tracks.length) startTrack(track + 1);
+  else if (keepGoing && verse.number < current.verses.length) play(verse.number + 1, true, voice);
   else stop();
 });
 
@@ -959,8 +1090,11 @@ document.addEventListener('click', (event) => {
   if (!el) return;
   const { word, play: verse, say: sounds, explain } = el.dataset;
   if (word) showWord(+word);
+  else if (el.dataset.section) showSection(el.dataset.section);
+  else if (el.dataset.verse) { showSection('verses'); $(`#v${el.dataset.verse}`).scrollIntoView(); }
   else if (explain) explainWord(+explain);
-  else if (verse) playing?.verse.number === +verse ? stop() : play(+verse, playing?.keepGoing);
+  else if (el.dataset.voice) chooseVoice(el.dataset.voice);
+  else if (verse) isPlaying(el) ? stop() : play(+verse, playing?.keepGoing, el.dataset.in);
   else if (el.dataset.player) { if (playing) player[el.dataset.player](); }
   else if ('playSurah' in el.dataset) playing?.keepGoing ? stop() : play(1, true);
   else if (sounds) { if ($('#nasheed iframe')) $('#nasheed').innerHTML = nasheedButton; say(el, sounds.split(' ')); }
@@ -968,7 +1102,7 @@ document.addEventListener('click', (event) => {
   else if (el.dataset.ask) askQuestion(el.dataset.ask);
   else if ('more' in el.dataset) { el.previousElementSibling.classList.remove('long'); el.remove(); }
   else if ('hadiths' in el.dataset) moreHadiths(el);
-  else if ('close' in el.dataset) closePanel();
+  else if ('close' in el.dataset) closeWord();
   else if (el.dataset.openRecite) openRecite(+el.dataset.openRecite);
   else if ('closeSigns' in el.dataset) $('#signs').close();
 });
@@ -992,9 +1126,7 @@ $('#lang').addEventListener('change', async (event) => {
     }
     return;
   }
-  const selected = $('.w[aria-pressed=true]')?.dataset.word;
   await route();
-  if (selected) showWord(+selected);
 });
 $('#search').addEventListener('input', renderSurahs);
 $('#search').addEventListener('keydown', (event) => {
@@ -1002,6 +1134,7 @@ $('#search').addEventListener('keydown', (event) => {
 });
 $('#open-signs').addEventListener('click', showSigns);
 $('#signs').addEventListener('click', (event) => { if (event.target.id === 'signs') event.target.close(); });
+$('#word').addEventListener('click', (event) => { if (event.target.id === 'word') closeWord(); }); // outside the card
 $('#ask-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (asking) return;
@@ -1014,7 +1147,6 @@ $('#question').addEventListener('keydown', (event) => {
 addEventListener('hashchange', route);
 
 applySettings();
-emptyPanel();
 newChat();
 try {
   [surahs, { available: canListen }] = await Promise.all([get('/api/surahs'), get('/api/recite')]);

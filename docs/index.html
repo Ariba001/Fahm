@@ -69,9 +69,12 @@
         <button class="primary">Ask</button>
       </form>
     </main>
-    <aside id="word" aria-label="Word details" aria-live="polite"></aside>
   </div>
 
+  <dialog id="word" aria-label="Word details">
+    <button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="word-card"></div>
+  </dialog>
   <dialog id="signs" aria-label="Signs guide"></dialog>
   <script src="site.js" type="module"></script>
 </body>
