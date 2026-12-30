@@ -328,6 +328,7 @@ const routes = [
   }],
   [/^tutor\/answer$/, async (_, { lang }, body) => (await tutor()).answer(body, lang)],
   [/^tutor\/unskip\/(\d+)\/(\d+)$/, async ([s, v]) => (await tutor()).unskip(`${s}:${v}`)],
+  [/^tutor\/reset$/, async () => { (await tutor()).reset(); return {}; }],
   [/^tutor\/backup$/, async (_, __, body) => (body ? (await tutor()).restore(body.text) : { text: (await tutor()).backup() })],
 ];
 

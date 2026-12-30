@@ -209,22 +209,30 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
       fresh += taught[1].ids.length;
       count += 1;
     }
-    return { id: crypto.randomUUID(), steps, at: 0, results: [], skipped: [] };
+    return { id: crypto.randomUUID(), steps, at: 0, results: [], skipped: [], undo: [] };
   }
 
   function grade(lesson, answer) {
     const step = lesson.steps[lesson.at];
     const right = isRight(step, answer);
     const tries = step.tries ?? 1;
+    const before = { steps: lesson.steps.length, results: lesson.results.length }; // what stepBack needs
     if (right !== null) {
+      before.day = today();
+      before.newDay = !state.days.includes(before.day);
       if (!state.days.includes(today())) state.days.push(today());
       state.answers[today()] = (state.answers[today()] ?? 0) + 1;
       if (step.key && !right && words.has(step.options[answer])) {
         const pair = `${step.key}|${words.get(step.options[answer]).key}`;
         state.mixed[pair] = (state.mixed[pair] ?? 0) + 1;
+        before.pair = pair;
       }
       if (tries === 1) { // only the first answer counts
-        if (step.key && step.kind !== 'gap') remember(step.key, right);
+        if (step.key && step.kind !== 'gap') {
+          before.key = step.key;
+          before.memory = state.memory[step.key] ?? null;
+          remember(step.key, right);
+        }
         lesson.results.push({ verse: step.verse, key: step.key ?? null, right });
       }
     }
@@ -234,13 +242,35 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
       lesson.steps.push(again);
     }
     lesson.at += 1;
+    lesson.undo = [...(lesson.undo ?? []), before];
+  }
+
+  /* The last step is asked again, as if it had never been answered or skipped. */
+  function stepBack(lesson) {
+    const before = lesson.undo?.pop();
+    if (!before) return;
+    lesson.at -= 1;
+    lesson.steps = before.all ?? lesson.steps.slice(0, before.steps);
+    lesson.results = lesson.results.slice(0, before.results);
+    if (before.all) lesson.skipped.pop();
+    if (before.pair && !(state.mixed[before.pair] -= 1)) delete state.mixed[before.pair];
+    if (before.key && before.memory) state.memory[before.key] = before.memory;
+    else if (before.key) delete state.memory[before.key];
+    if (before.day) state.answers[before.day] -= 1;
+    if (before.newDay) {
+      state.days = state.days.filter((day) => day !== before.day);
+      delete state.answers[before.day];
+    }
   }
 
   /* No score, and nothing is remembered. */
   function skipStep(lesson, what) {
     const step = lesson.steps[lesson.at];
+    const before = { steps: lesson.steps.length, results: lesson.results.length };
+    lesson.undo = [...(lesson.undo ?? []), before];
     lesson.at += 1;
     if (what !== 'verse' || !step.verse) return;
+    before.all = lesson.steps;
     lesson.skipped.push(step.verse);
     lesson.steps = [...lesson.steps.slice(0, lesson.at), ...lesson.steps.slice(lesson.at).filter((s) => s.verse !== step.verse)];
   }
@@ -333,7 +363,7 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
 
   async function view(lesson, lang) {
     if (lesson.at < lesson.steps.length) {
-      return { lesson: lesson.id, number: lesson.at, total: lesson.steps.length, step: await show(lesson.steps[lesson.at], lang) };
+      return { lesson: lesson.id, number: lesson.at, total: lesson.steps.length, back: Boolean(lesson.undo?.length), step: await show(lesson.steps[lesson.at], lang) };
     }
     const done = finish(lesson);
     save();
@@ -358,7 +388,9 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
     if (lesson?.id !== id || lesson.at !== number) throw Object.assign(new Error('moved'), { status: 409 });
     // Load what will be shown before saving, so a lost connection does not lose the answer's feedback.
     const feedback = skip ? null : await explain(lesson.steps[number], value, lang);
-    if (skip) skipStep(lesson, skip);
+    if (skip === 'back') stepBack(lesson);
+    else if (skip === 'finish') lesson.steps = lesson.steps.slice(0, lesson.at); // what was answered still counts
+    else if (skip) skipStep(lesson, skip);
     else grade(lesson, value);
     save();
     return { feedback, ...(await view(lesson, lang)) };
@@ -372,10 +404,12 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
       kind: 'letter', id: char, letter: char,
       options: shuffle([char, ...shuffle(LETTERS.filter((c) => c !== char)).slice(0, OPTIONS - 1)]).map((c) => ({ id: c, text: letterNames[c] })),
     }));
-    const reading = await all(shuffle(rooted).slice(0, read), async (w) => {
-      const shown = await all([w, ...shuffle(rooted.filter((o) => o !== w)).slice(0, OPTIONS * 2)], async (o) => ({ key: o.key, ...(await live.word(o.id, lang)) }));
+    // The same few words are the options of every reading question, so there is less to load.
+    const pool = await all(shuffle(rooted).slice(0, read + OPTIONS * 2), async (o) => ({ key: o.key, ...(await live.word(o.id, lang)) }));
+    const reading = pool.slice(0, read).map((w) => {
+      const shown = [w, ...shuffle(pool.filter((o) => o !== w))];
       const options = [...new Map(shown.map((o) => [o.say, o]).reverse()).values()].reverse().slice(0, OPTIONS);
-      return { kind: 'read', id: w.key, parts: shown[0].parts, options: shuffle(options).map((o) => ({ id: o.key, text: o.say })) };
+      return { kind: 'read', id: w.key, parts: w.parts, options: shuffle(options).map((o) => ({ id: o.key, text: o.say })) };
     });
     const common = rooted.sort((a, b) => uses.get(b.key) - uses.get(a.key)).slice(0, word * 3);
     const meanings = await all(shuffle(common).slice(0, word), async (w) => ({
@@ -395,6 +429,7 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
     for (const a of answers) if (a.kind === 'word' && a.id === a.chosen && byKey.has(a.id)) remember(a.id, true);
     const reads = share('letter', 'read') >= 0.6;
     state.learner = { pace: !reads ? 3 : share('word') >= 0.75 ? 7 : 5, reads };
+    keepLesson(null); // the next lesson has the new pace
     save();
   }
 
@@ -462,5 +497,10 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
     save();
   }
 
-  return { start, answer, levelCheck, place, choose, unskip, progress, restore, backup: () => { load(); return JSON.stringify(state); } };
+  function reset() {
+    state = empty();
+    save();
+  }
+
+  return { start, answer, levelCheck, place, reset, choose, unskip, progress, restore, backup: () => { load(); return JSON.stringify(state); } };
 }

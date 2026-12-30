@@ -7,6 +7,9 @@ const GOALS = [10, 20, 40]; // questions a day
 
 const TEXT = {
   en: {
+    stepBack: 'Go back', changeAnswer: 'Change my answer', finishNow: 'Finish lesson', early: 'You finished early. The rest will come in another lesson.',
+    loading: 'Loading…', previous: 'Previous question', goBack: 'Back', levelSet: 'Your level is set', readsYes: 'You can read Arabic, so lessons show only the Arabic words, without their pronunciation in English letters.', readsNo: 'Lessons will show how each word is pronounced, in English letters.', paceIs: (n) => `About ${n} new words in each lesson. This changes with your results.`,
+    levelTitle: 'Level and reset', levelAgain: 'Find my level again', levelKeeps: 'Finding your level again keeps your words and your streak. An unfinished lesson starts again.', reset: 'Reset my progress', resetSure: 'Delete all your progress: words, verses, streak and calendar? This cannot be undone.',
     streak: (n) => `${n}-day streak`, noStreak: 'Start your streak today', keepStreak: 'Study today to keep your streak.', startStreak: 'One answered question is enough to begin.', counted: 'Today is counted. Come back tomorrow.', best: 'Longest streak', dayCount: (n) => (n === 1 ? '1 day' : `${n} days`),
     goal: 'Daily goal', questions: 'questions', answeredToday: (n, goal) => `${n} of ${goal} questions today`, goalMet: (n) => `Goal reached: ${n} questions today`, lastWeeks: 'Your last five weeks', less: 'Less', more: 'More', studiedDay: 'studied', restDay: 'not studied',
     shared: 'Everything you learn counts everywhere. You can switch at any time and carry on where you stopped.', byCourse: 'Course', byJuz: 'By juz', byDua: 'By dua', chooseJuz: 'Choose a juz', chooseDua: 'Choose a dua', startedTag: 'started', learnedTag: 'learned', finishedJuz: 'You have learned every verse of this juz. Choose another one.', finishedDua: 'You have learned every dua here. Choose any of them to practise it again.', listenDua: 'Read the words slowly', wordsDua: 'Words in this dua', skipVerseDua: 'Skip this dua', tarjumaDua: 'Say the meaning of this dua in your own words', startedList: 'More of these next time', now: 'Learning now', from: 'from', juz: 'Juz',
@@ -30,6 +33,9 @@ const TEXT = {
     back: 'See my progress', failed: 'This could not be loaded. Check that the server is running.', retry: 'Try again', credit: 'Translation',
   },
   ur: {
+    stepBack: 'واپس جائیں', changeAnswer: 'میرا جواب بدلیں', finishNow: 'سبق ختم کریں', early: 'آپ نے سبق جلدی ختم کر دیا۔ باقی کسی اگلے سبق میں آئے گا۔',
+    loading: 'لوڈ ہو رہا ہے…', previous: 'پچھلا سوال', goBack: 'واپس', levelSet: 'آپ کی سطح طے ہو گئی', readsYes: 'آپ عربی پڑھ سکتے ہیں، اس لیے سبق میں صرف عربی الفاظ ہوں گے، انگریزی حروف میں تلفظ نہیں ہوگا۔', readsNo: 'سبق میں ہر لفظ کا تلفظ انگریزی حروف میں بھی دکھایا جائے گا۔', paceIs: (n) => `ہر سبق میں تقریباً ${n} نئے الفاظ۔ یہ آپ کے نتائج کے ساتھ بدلتا رہے گا۔`,
+    levelTitle: 'سطح اور ری سیٹ', levelAgain: 'میری سطح دوبارہ معلوم کریں', levelKeeps: 'سطح دوبارہ معلوم کرنے سے آپ کے الفاظ اور سلسلہ محفوظ رہتے ہیں۔ نامکمل سبق دوبارہ شروع ہوگا۔', reset: 'میری پیش رفت ری سیٹ کریں', resetSure: 'کیا آپ کی ساری پیش رفت مٹا دی جائے: الفاظ، آیات، سلسلہ اور کیلنڈر؟ یہ واپس نہیں آ سکتی۔',
     streak: (n) => `لگاتار ${n} دن`, noStreak: 'آج سے اپنا سلسلہ شروع کریں', keepStreak: 'سلسلہ برقرار رکھنے کے لیے آج پڑھیں۔', startStreak: 'شروع کرنے کے لیے ایک سوال کا جواب کافی ہے۔', counted: 'آج کا دن شمار ہو گیا۔ کل پھر آئیں۔', best: 'سب سے لمبا سلسلہ', dayCount: (n) => `${n} دن`,
     goal: 'روزانہ کا ہدف', questions: 'سوالات', answeredToday: (n, goal) => `آج ${goal} میں سے ${n} سوالات`, goalMet: (n) => `ہدف پورا ہوا: آج ${n} سوالات`, lastWeeks: 'آپ کے پچھلے پانچ ہفتے', less: 'کم', more: 'زیادہ', studiedDay: 'پڑھائی کی', restDay: 'پڑھائی نہیں کی',
     shared: 'آپ جو کچھ سیکھتے ہیں وہ ہر جگہ شمار ہوتا ہے۔ جب چاہیں بدلیں اور وہیں سے جاری رکھیں جہاں رکے تھے۔', byCourse: 'کورس', byJuz: 'پارے سے', byDua: 'دعا سے', chooseJuz: 'پارہ چنیں', chooseDua: 'دعا چنیں', startedTag: 'جاری', learnedTag: 'یاد ہے', finishedJuz: 'آپ نے اس پارے کی تمام آیات سیکھ لی ہیں۔ کوئی اور پارہ چنیں۔', finishedDua: 'آپ نے یہاں کی تمام دعائیں سیکھ لی ہیں۔ دوبارہ مشق کے لیے کوئی بھی چنیں۔', listenDua: 'الفاظ آہستہ آہستہ پڑھیں', wordsDua: 'اس دعا کے الفاظ', skipVerseDua: 'یہ دعا چھوڑیں', tarjumaDua: 'اس دعا کا مطلب اپنے الفاظ میں بیان کریں', startedList: 'ان کا باقی حصہ اگلی بار', now: 'ابھی سیکھ رہے ہیں', from: 'شروع', juz: 'پارہ',
@@ -53,6 +59,9 @@ const TEXT = {
     back: 'میری پیش رفت دیکھیں', failed: 'یہ لوڈ نہیں ہو سکا۔ دیکھیں کہ سرور چل رہا ہے۔', retry: 'دوبارہ کوشش کریں', credit: 'ترجمہ',
   },
   hi: {
+    stepBack: 'पीछे जाएँ', changeAnswer: 'मेरा जवाब बदलें', finishNow: 'सबक़ ख़त्म करें', early: 'आपने सबक़ जल्दी ख़त्म कर दिया। बाक़ी किसी अगले सबक़ में आएगा।',
+    loading: 'लोड हो रहा है…', previous: 'पिछला सवाल', goBack: 'वापस', levelSet: 'आपका स्तर तय हो गया', readsYes: 'आप अरबी पढ़ सकते हैं, इसलिए सबक़ में सिर्फ़ अरबी शब्द होंगे, अंग्रेज़ी अक्षरों में उच्चारण नहीं होगा।', readsNo: 'सबक़ में हर शब्द का उच्चारण अंग्रेज़ी अक्षरों में भी दिखाया जाएगा।', paceIs: (n) => `हर सबक़ में क़रीब ${n} नए शब्द। यह आपके नतीजों के साथ बदलता रहेगा।`,
+    levelTitle: 'स्तर और रीसेट', levelAgain: 'मेरा स्तर फिर से जाँचें', levelKeeps: 'स्तर फिर से जाँचने पर आपके शब्द और सिलसिला सुरक्षित रहते हैं। अधूरा सबक़ फिर से शुरू होगा।', reset: 'मेरी प्रगति रीसेट करें', resetSure: 'क्या आपकी सारी प्रगति मिटा दी जाए: शब्द, आयतें, सिलसिला और कैलेंडर? यह वापस नहीं आ सकती।',
     streak: (n) => `लगातार ${n} दिन`, noStreak: 'आज से अपना सिलसिला शुरू करें', keepStreak: 'सिलसिला बनाए रखने के लिए आज पढ़ें।', startStreak: 'शुरू करने के लिए एक सवाल का जवाब काफ़ी है।', counted: 'आज का दिन गिन लिया गया। कल फिर आएँ।', best: 'सबसे लंबा सिलसिला', dayCount: (n) => `${n} दिन`,
     goal: 'रोज़ का लक्ष्य', questions: 'सवाल', answeredToday: (n, goal) => `आज ${goal} में से ${n} सवाल`, goalMet: (n) => `लक्ष्य पूरा हुआ: आज ${n} सवाल`, lastWeeks: 'आपके पिछले पाँच हफ़्ते', less: 'कम', more: 'ज़्यादा', studiedDay: 'पढ़ाई की', restDay: 'पढ़ाई नहीं की',
     shared: 'आप जो कुछ सीखते हैं वह हर जगह गिना जाता है। जब चाहें बदलें और वहीं से जारी रखें जहाँ रुके थे।', byCourse: 'कोर्स', byJuz: 'पारे से', byDua: 'दुआ से', chooseJuz: 'पारा चुनें', chooseDua: 'दुआ चुनें', startedTag: 'जारी', learnedTag: 'याद है', finishedJuz: 'आपने इस पारे की सभी आयतें सीख ली हैं। कोई और पारा चुनें।', finishedDua: 'आपने यहाँ की सभी दुआएँ सीख ली हैं। दोबारा अभ्यास के लिए कोई भी चुनें।', listenDua: 'शब्द धीरे-धीरे पढ़ें', wordsDua: 'इस दुआ के शब्द', skipVerseDua: 'यह दुआ छोड़ें', tarjumaDua: 'इस दुआ का मतलब अपने शब्दों में बताएँ', startedList: 'इनका बाक़ी हिस्सा अगली बार', now: 'अभी सीख रहे हैं', from: 'शुरू', juz: 'पारा',
@@ -84,6 +93,7 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
   let check = null; // { questions, answers }
   let built = []; // positions picked in an ordering question
   let busy = false;
+  let asked = 0; // goes up when the page moves on, so that a late level check is not shown
   let unmount = null; // the open recorder
   const t = () => TEXT[settings.lang];
   const ar = (parts, size = '') => `<span class="ar ${size}" lang="ar">${arabic(parts)}</span>`;
@@ -116,15 +126,21 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
   async function attempt(work) {
     if (busy) return;
     busy = true;
+    const waiting = setTimeout(() => page.insertAdjacentHTML('beforeend', `<p class="waiting" role="status" lang="${settings.lang}">${esc(t().loading)}</p>`), 250);
     try { await work(); } catch (error) {
       if (error.status === 409) await openLesson().catch(failed); // answered in another tab
       else failed();
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      clearTimeout(waiting);
+      $('.waiting')?.remove();
+    }
   }
 
   /* ---------- Progress ---------- */
 
   async function showHome() {
+    asked += 1;
     sound.pause();
     view = check = null;
     home = await get(`/api/tutor?lang=${settings.lang}`);
@@ -169,6 +185,9 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
         <div><b>${esc(letterName(settings.lang, x.letter))}</b><small>${esc(letterTip(settings.lang, x.letter))}</small><small>${esc(s.heardAs)}: ${esc(letterName(settings.lang, x.heard))}</small></div><span dir="ltr">${x.right}/${x.times}</span></li>`).join('')}</ul>` : ''}
       ${home.weak.length ? `<h2>${esc(s.weak)}</h2>${wordList(home.weak)}` : ''}
       ${home.mixed_up.length ? `<h2>${esc(s.mixed)}</h2><ul class="pairs">${home.mixed_up.map((pair) => `<li>${pair.map((w) => `<div>${ar(w.parts, 'mid')}${own(w.meaning)}</div>`).join('')}</li>`).join('')}</ul>` : ''}
+      <h2>${esc(s.levelTitle)}</h2>
+      <p class="note">${esc(s.levelKeeps)}</p>
+      <p class="level"><button class="plain" data-do="check">${esc(s.levelAgain)}</button> <button class="plain danger" data-do="reset">${esc(s.reset)}</button></p>
       ${keep(s)}`);
   }
 
@@ -278,9 +297,29 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
 
   /* ---------- Level check ---------- */
 
+  /* The words can take some seconds to load. Meanwhile the learner can still go back. */
   async function startCheck() {
-    check = { questions: await get(`/api/tutor/check?lang=${settings.lang}`), answers: [] };
+    asked += 1;
+    const mine = asked;
+    paint(`<h1>${esc(t().check)}</h1><p class="lead" role="status">${esc(t().loading)}</p><button class="plain" data-do="home">${esc(t().goBack)}</button>`);
+    try {
+      const questions = await get(`/api/tutor/check?lang=${settings.lang}`);
+      if (mine !== asked) return;
+      check = { questions, answers: [] };
+      showCheck();
+    } catch { if (mine === asked) failed(); }
+  }
+
+  function previousCheck() {
+    check.answers.pop();
     showCheck();
+  }
+
+  async function reset() {
+    if (!confirm(t().resetSure)) return;
+    await send('/api/tutor/reset');
+    tab = null;
+    await showHome();
   }
 
   function showCheck() {
@@ -289,15 +328,23 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
       <h2 class="ask">${esc(t()[q.kind])}</h2>
       <p class="prompt">${q.letter ? `<span class="ar huge" lang="ar">${esc(q.letter)}</span>` : ar(q.parts, 'huge')}</p>
       <div class="options">${q.options.map((o) => `<button data-check="${esc(o.id)}" ${q.kind === 'word' ? '' : 'dir="ltr" lang="en"'}>${esc(o.text)}</button>`).join('')}</div>
-      <button class="plain unsure" data-check="">${esc(t().dontKnow)}</button>`);
+      <button class="plain unsure" data-check="">${esc(t().dontKnow)}</button>
+      ${check.answers.length ? `<p class="skips"><button class="plain" data-do="previous">${esc(t().previous)}</button></p>` : ''}`);
   }
 
   async function answerCheck(chosen) {
     const q = check.questions[check.answers.length];
-    check.answers.push({ kind: q.kind, id: q.id, chosen: chosen || null });
-    if (check.answers.length < check.questions.length) return showCheck();
-    await send('/api/tutor/check', { answers: check.answers });
+    const answers = [...check.answers, { kind: q.kind, id: q.id, chosen: chosen || null }];
+    if (answers.length < check.questions.length) {
+      check.answers = answers;
+      return showCheck();
+    }
+    await send('/api/tutor/check', { answers });
     await showHome();
+    const s = t();
+    paint(`<h1>${esc(s.levelSet)}</h1><p class="lead">${esc(s.score(answers.filter((a) => a.id === a.chosen).length, answers.length))}</p>
+      <p>${esc(home.learner.reads ? s.readsYes : s.readsNo)}</p><p>${esc(s.paceIs(home.learner.pace))}</p>
+      <button class="primary" data-do="lesson">${esc(s.start)}</button><button class="plain" data-do="home">${esc(s.back)}</button>`);
   }
 
   /* ---------- Lesson ---------- */
@@ -345,8 +392,10 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
         <button class="primary" data-answer="true">${esc(s.understood)}</button> <button class="plain" data-answer="false">${esc(s.unsure)}</button></div>`,
     };
     const skips = [
+      ...(view.back ? [['back', s.stepBack]] : []),
       ...(['listen', 'words', 'recite'].includes(kind) ? [] : [['step', s.skip]]), // these have Continue
       ...(verse || step.of_verse ? [['verse', isDua ? s.skipVerseDua : s.skipVerse]] : []),
+      ...(view.number ? [['finish', s.finishNow]] : []), // the results so far are kept
     ];
     paint(`${head}${bodies[kind]()}${skips.length ? `<p class="skips">${skips.map(([what, name]) => `<button class="plain" data-skip="${what}">${esc(name)}</button>`).join('')}</p>` : ''}`);
     if (kind === 'recite') unmount = mountReciter($('#recite'), { surah: verse.surah, verse: verse.number, words: verse.words, lang: settings.lang, esc, arabic });
@@ -354,6 +403,7 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
 
   async function skip(what) {
     view = await send('/api/tutor/answer', { lesson: view.lesson, number: view.number, skip: what });
+    if (what === 'finish' && view.done) view.done.early = true;
     await showStep();
   }
 
@@ -373,7 +423,7 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
       ${f.word && (!f.right || shown.step.kind !== 'meaning') ? line(s.answer, f.word) : ''}
       ${f.chosen ? line(s.yours, f.chosen) : ''}
       ${f.verse && !f.right ? verseWords(f.verse, true) : ''}
-      <button class="primary" data-do="next">${esc(s.go)}</button></div>`);
+      <button class="primary" data-do="next">${esc(s.go)}</button>${reply.back ? `<button class="plain" data-skip="back">${esc(s.changeAnswer)}</button>` : ''}</div>`);
     const next = $('[data-do=next]');
     next.focus({ preventScroll: true });
     next.scrollIntoView({ block: 'nearest' });
@@ -414,7 +464,8 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
     const s = t();
     const { done } = view;
     const list = (name, items) => (items.length ? `<h2>${esc(name)}</h2><p><span dir="ltr">${items.map(esc).join(', ')}</span></p>` : '');
-    paint(`<h1>${esc(s.done)}</h1>${done.asked ? `<p class="lead">${esc(s.score(done.right, done.asked))}</p>` : (done.repeat.length || done.skipped.length || done.started.length ? '' : `<p class="lead">${esc(s.nothing)}</p>`)}
+    paint(`<h1>${esc(s.done)}</h1>${done.asked ? `<p class="lead">${esc(s.score(done.right, done.asked))}</p>` : (done.early || done.repeat.length || done.skipped.length || done.started.length ? '' : `<p class="lead">${esc(s.nothing)}</p>`)}
+      ${done.early ? `<p>${esc(s.early)}</p>` : ''}
       ${home.today in home.answers ? `<div class="tracker">${streakHtml(s)}</div>` : ''}
       ${list(s.learned, done.passed)}${list(s.startedList, done.started)}${list(s.repeat, done.repeat)}${list(s.skipped, done.skipped)}
       ${done.missed.length ? `<h2>${esc(s.missed)}</h2>${wordList(done.missed)}` : ''}
@@ -425,7 +476,8 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
 
   const actions = {
     home: showHome,
-    check: startCheck,
+    previous: previousCheck,
+    reset,
     beginner: async () => { await send('/api/tutor/check', { answers: [] }); await showHome(); await openLesson(); },
     lesson: openLesson,
     next: () => showStep(),
@@ -450,6 +502,7 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
     else if (goal) setGoal(+goal);
     else if (list) attempt(() => openTab(list));
     else if (unskip) attempt(async () => { await send(`/api/tutor/unskip/${unskip}`); await showHome(); });
+    else if (action === 'check') startCheck();
     else if (action) attempt(actions[action]);
   });
 
@@ -457,6 +510,6 @@ export function createTutor({ page, get, esc, arabic, settings, save }) {
     open: () => { tab = null; return attempt(showHome); },
     /* The lesson is saved as references, so it can go on in another language. */
     changeLanguage: () => attempt(() => (view && !view.done ? openLesson() : check ? startCheck() : showHome())),
-    close: () => { sound.pause(); unmount?.(); unmount = null; },
+    close: () => { asked += 1; sound.pause(); unmount?.(); unmount = null; },
   };
 }

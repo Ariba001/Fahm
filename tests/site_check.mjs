@@ -193,4 +193,46 @@ for (const [i, [surah, verse, count]] of course.juz.entries()) {
   const list = [...new Set(read(`${folder}/data/juz/${i + 1}.json`).words.map(([id]) => verseOf(id)))];
   assert.deepEqual([list[0], list.length], [`${surah}:${verse}`, count]);
 }
+// Going back undoes every step, and finishing early keeps the results.
+await reloaded.choose({ kind: 'course' });
+while (stored().lesson) { const s = await reloaded.start('en'); await reloaded.answer({ lesson: s.lesson, number: s.number, skip: 'finish' }, 'en'); }
+now += 5 * 86400000;
+const part = (s) => { const { undo, ...lesson } = s.lesson; return { ...s, lesson }; };
+for (const how of ['right', 'wrong', 'step', 'verse']) {
+  let shown = await reloaded.start('en');
+  assert.equal(shown.back, false);
+  const past = [];
+  for (let n = 0; n < 9 && shown.total - shown.number > 1; n += 1) {
+    past.push(part(stored()));
+    const step = open().steps[open().at];
+    const right = answerFor(step);
+    const body = how === 'right' ? { answer: right } : how === 'wrong' ? { answer: step.id ? (right + 1) % 4 : step.kind === 'order' ? step.options : false } : { skip: how };
+    const reply = await reloaded.answer({ lesson: shown.lesson, number: shown.number, ...body }, 'en');
+    if (reply.done) { past.length = 0; break; }
+    shown = reply;
+  }
+  for (const before of past.reverse()) {
+    shown = await reloaded.answer({ lesson: shown.lesson, number: shown.number, skip: 'back' }, 'en');
+    assert.deepEqual(part(stored()), before);
+  }
+  if (how !== 'verse') assert.ok(past.length > 3);
+}
+let early = await reloaded.start('en');
+while (early.step.kind !== 'meaning' && early.step.kind !== 'recall') early = await reloaded.answer({ lesson: early.lesson, number: early.number, answer: answerFor(open().steps[open().at]) }, 'en');
+early = await reloaded.answer({ lesson: early.lesson, number: early.number, answer: answerFor(open().steps[open().at]) }, 'en');
+early = await reloaded.answer({ lesson: early.lesson, number: early.number, skip: 'finish' }, 'en');
+assert.ok(early.done.asked >= 1);
+assert.equal((await reloaded.progress('en')).open_lesson, false);
+
+// A new level starts a new lesson and keeps what is known. A reset forgets everything.
+await reloaded.choose({ kind: 'course' });
+const unfinished = (await reloaded.start('en')).lesson;
+const known = (await reloaded.progress('en')).words;
+reloaded.place([]);
+assert.notEqual((await reloaded.start('en')).lesson, unfinished);
+assert.deepEqual((await reloaded.progress('en')).words, known);
+reloaded.reset();
+const fresh = await createTutor(options).progress('en');
+assert.deepEqual([fresh.learner, fresh.open_lesson, fresh.words.seen, fresh.days, fresh.answers, fresh.path], [null, false, 0, 0, {}, { kind: 'course' }]);
+assert.ok([...fresh.juz, ...fresh.duas].every((x) => !x.open && !x.passed));
 console.log(`${words.length} words, ${reviews.length} histories, ${lessons} lessons`);

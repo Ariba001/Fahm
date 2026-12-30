@@ -95,7 +95,8 @@ class Lesson(TypedDict, total=False):
     steps: list[dict]
     at: int
     answer: object
-    skip: str | None  # "step" or "verse", instead of an answer
+    skip: str | None  # "step", "verse", "back" or "finish", instead of an answer
+    undo: list[dict]  # for each step so far, what "back" needs
     skipped: list
     results: list[dict]
     summary: dict
@@ -136,9 +137,10 @@ class Tutor:
             db.merge(Setting(name=name, value=value))
 
     def remember(self, key, right):
-        """Update one word and choose the day it comes back."""
+        """Update one word and choose the day it comes back. Gives what was remembered before."""
         with self.session.begin() as db:
             row = db.get(Memory, key)
+            before = {c: getattr(row, c) for c in ("card", "due", "right", "wrong", "known")} if row else None
             card = Card.from_dict(row.card) if row else Card()
             card, _ = SCHEDULER.review_card(card, Rating.Good if right else Rating.Again, self.now())
             if not row:
@@ -149,10 +151,14 @@ class Tutor:
             row.known = right
             row.right += right
             row.wrong += not right
+        return before
 
     def log(self, kind, key, chosen, right):
         with self.session.begin() as db:
-            db.add(Attempt(day=self.today(), kind=kind, key=key, chosen=chosen, right=right))
+            attempt = Attempt(day=self.today(), kind=kind, key=key, chosen=chosen, right=right)
+            db.add(attempt)
+            db.flush()
+            return attempt.id
 
     def mixed_up(self, key):
         """Words this learner has confused with a word, in either direction."""
@@ -260,15 +266,20 @@ class Tutor:
             steps += taught
             fresh = {lessons.find(r)["key"] for r in taught[1]["refs"]}
             new_words, verses, known = new_words + len(fresh), verses + 1, known | fresh
-        return {"steps": steps, "at": 0, "results": [], "skipped": []}
+        return {"steps": steps, "at": 0, "results": [], "skipped": [], "undo": []}
 
     def learner(self, state):
         return interrupt(state["at"])
 
     def grade(self, state):
         step, answer = state["steps"][state["at"]], state["answer"]
+        if state.get("skip") == "back":
+            return self.back(state)
+        if state.get("skip") == "finish":  # what was answered still counts
+            return {"steps": state["steps"][: state["at"]]}
         if state.get("skip"):
             return self.skip(state, step)
+        before = {"steps": len(state["steps"]), "results": len(state["results"])}
         right = lessons.is_right(step, answer)
         steps, results = list(state["steps"]), list(state["results"])
         tries = step.get("tries", 1)
@@ -276,10 +287,10 @@ class Tutor:
             key, chosen = step.get("key"), None
             if key and not right and isinstance(answer, int) and 0 <= answer < len(step["options"]):
                 chosen = lessons.find(step["options"][answer])["key"]
-            self.log(step["kind"], key, chosen, right)
+            before["attempt"] = self.log(step["kind"], key, chosen, right)
             if tries == 1:  # only the first answer counts
                 if key and step["kind"] != "gap":
-                    self.remember(key, right)
+                    before |= {"key": key, "memory": self.remember(key, right)}
                 results.append({"verse": step.get("verse"), "key": key, "right": right})
         unsure = step["kind"] == "tarjuma" and answer is not True
         if (right is False or unsure) and tries < MAX_TRIES:
@@ -287,16 +298,42 @@ class Tutor:
             if step.get("ref"):  # in a new order, so that the place cannot be remembered
                 again["options"] = random.sample(step["options"], len(step["options"]))
             steps.append(again)
-        return {"steps": steps, "results": results, "at": state["at"] + 1}
+        return {"steps": steps, "results": results, "at": state["at"] + 1, "undo": [*state.get("undo", []), before]}
+
+    def back(self, state):
+        """Ask the last step again, as if it had never been answered or skipped."""
+        if not state.get("undo"):
+            return {"at": state["at"]}
+        *undo, before = state["undo"]
+        with self.session.begin() as db:
+            if attempt := before.get("attempt"):
+                db.delete(db.get(Attempt, attempt))
+            if key := before.get("key"):
+                if before["memory"]:
+                    db.merge(Memory(key=key, **before["memory"]))
+                else:
+                    db.delete(db.get(Memory, key))
+        skipped = list(state.get("skipped", []))
+        return {
+            "steps": before.get("all") or state["steps"][: before["steps"]],
+            "results": state["results"][: before["results"]],
+            "skipped": skipped[:-1] if "all" in before else skipped,
+            "at": state["at"] - 1,
+            "undo": undo,
+        }
 
     def skip(self, state, step):
         """No score, and nothing is remembered."""
         done, left = state["steps"][: state["at"] + 1], state["steps"][state["at"] + 1 :]
         skipped = list(state.get("skipped", []))
+        before = {"steps": len(state["steps"]), "results": len(state["results"])}
         if state["skip"] == "verse" and step.get("verse"):
+            before["all"] = state["steps"]
             skipped.append(step["verse"])
             left = [s for s in left if not s.get("verse") or tuple(s["verse"]) != tuple(step["verse"])]
-        return {"steps": done + left, "skipped": skipped, "at": state["at"] + 1}
+        return {
+            "steps": done + left, "skipped": skipped, "at": state["at"] + 1, "undo": [*state.get("undo", []), before],
+        }
 
     def finish(self, state):
         results = state["results"]
@@ -396,6 +433,7 @@ class Tutor:
             "lesson": lesson,
             "number": values["at"],
             "total": len(values["steps"]),
+            "back": bool(values.get("undo")),
             "step": lessons.show(values["steps"][values["at"]], lang),
         }
 
@@ -430,6 +468,23 @@ class Tutor:
             reads = share("letter", "read") >= 0.6
             pace = 3 if not reads else 7 if share("word") >= 0.75 else 5
             self.save("learner", {"pace": pace, "reads": reads})
+            self.drop_lesson(self.slot())  # the next lesson has the new pace
+
+    def drop_lesson(self, slot):
+        if lesson := self.setting(slot):
+            self.saver.delete_thread(lesson)
+            self.save(slot, None)
+
+    def reset(self):
+        """Forget everything about this learner."""
+        with self.lock:
+            with self.session() as db:
+                slots = db.scalars(select(Setting.name).where(Setting.name.like("open_lesson%"))).all()
+            for slot in slots:
+                self.drop_lesson(slot)
+            with self.session.begin() as db:
+                for table in Base.metadata.sorted_tables:
+                    db.execute(table.delete())
 
     def progress(self, lang):
         with self.lock, self.session() as db:

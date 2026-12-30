@@ -207,7 +207,7 @@ class StepAnswer(BaseModel):
     lesson: str = Field(max_length=40)
     number: int
     answer: bool | int | list[int] | None = None
-    skip: Literal["step", "verse"] | None = None
+    skip: Literal["step", "verse", "back", "finish"] | None = None
 
 
 @app.get("/api/tutor")
@@ -229,6 +229,12 @@ def save_level(body: CheckAnswers, lang: Language = "en"):
 class LearningPath(BaseModel):
     kind: Literal["course", "juz", "dua"]
     number: int | None = None
+
+
+@app.post("/api/tutor/reset")
+def reset_progress(lang: Language = "en"):
+    TUTOR.reset()
+    return TUTOR.progress(lang)
 
 
 @app.post("/api/tutor/path")

@@ -235,6 +235,67 @@ def test_answers_are_counted_for_each_day(tutor):
     assert all(found["answers"].values()) and found["days"] == 2
 
 
+def test_a_new_level_starts_a_new_lesson_and_keeps_what_is_known(tutor):
+    study(tutor)
+    before = tutor.progress("en")
+    old = tutor.start("en")["lesson"]
+    tutor.place([])
+    after = tutor.progress("en")
+    assert not after["open_lesson"] and tutor.start("en")["lesson"] != old
+    assert after["words"] == before["words"] and after["answers"] == before["answers"]
+
+
+def test_reset_forgets_everything(tutor, monkeypatch):
+    new = tutor.progress("en")
+    tutor.place([])
+    study(tutor)
+    tutor.start("en")
+    tutor.choose("dua", 7)
+    tutor.start("en")
+    monkeypatch.setattr(api, "TUTOR", tutor)
+    assert TestClient(api.app).post("/api/tutor/reset").status_code == 200
+    assert tutor.progress("en") == new
+    assert not list(tutor.saver.list(None))
+    assert study(tutor)[0]["asked"]
+
+
+@pytest.mark.parametrize("reply", [right_answer, wrong_answer, "step", "verse"])
+def test_going_back_undoes_every_step(tutor, reply):
+    study(tutor)  # so that some words are known already
+    tutor.sleep(3)
+    everything = lambda: (tutor.progress("en"), [  # noqa: E731
+        (m.key, m.card, m.due, m.right, m.wrong, m.known) for m in tutor.session().scalars(select(Memory).order_by(Memory.key))
+    ])
+    plain = lambda view: {k: v for k, v in view.items() if k != "feedback"}  # noqa: E731
+    view = tutor.start("en")
+    lesson, seen = view["lesson"], []
+    assert not view["back"]
+    for _ in range(9):
+        steps = tutor.state(lesson).values["steps"][view["number"]:]
+        if len({str(s.get("verse")) for s in steps}) == 1:
+            break  # skipping this verse would end the lesson
+        seen.append((plain(view), everything()))
+        skip = reply if isinstance(reply, str) else None
+        answer = None if skip else reply(tutor.step(lesson))
+        view = tutor.answer(lesson, view["number"], answer, "en", skip)
+    assert len(seen) > 2
+    for before, state in reversed(seen):
+        view = tutor.answer(lesson, view["number"], None, "en", "back")
+        assert (plain(view), everything()) == (before, state)
+    assert tutor.answer(lesson, 0, None, "en", "back")["number"] == 0  # nothing to go back to
+
+
+def test_finishing_early_keeps_the_results(tutor):
+    view = tutor.start("en")
+    while tutor.step(view["lesson"])["kind"] != "meaning":
+        view = tutor.answer(view["lesson"], view["number"], True, "en")
+    view = tutor.answer(view["lesson"], view["number"], right_answer(tutor.step(view["lesson"])), "en")
+    done = tutor.answer(view["lesson"], view["number"], None, "en", "finish")["done"]
+    assert (done["asked"], done["right"], done["passed"], done["started"]) == (1, 1, [], ["Al-Fatihah 1:1"])
+    found = tutor.progress("en")
+    assert not found["open_lesson"] and found["words"]["known"] == 1 and found["next_verse"] == "Al-Fatihah 1:1"
+
+
 def test_api(tutor, monkeypatch):
     monkeypatch.setattr(api, "TUTOR", tutor)
     client = TestClient(api.app)

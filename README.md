@@ -111,7 +111,7 @@ so they need no key.
 
 ```
 plan ─> learner (waits for an answer) ─> grade ─┬─> finish
-             ^────── next step, or again ───────┘
+             ^── next step, again, or back ─────┘
 ```
 
 - **Course:** 261 verses: Al-Fatihah and the last ten surahs, then 97 well-known verses chosen
@@ -121,6 +121,7 @@ plan ─> learner (waits for an answer) ─> grade ─┬─> finish
   "what" and "not". The list is `SENSES` in `lessons.py`.
 - **A lesson:** words due for review, then one to three verses. For each verse: listen, learn
   the new words, answer questions, put the meaning in order, then compare the translation.
+  A learner can go back, which undoes the last answer, or finish early and keep the results so far.
 - **Memory:** [FSRS](https://github.com/open-spaced-repetition/py-fsrs) chooses the day each
   word comes back. Words a learner mixes up are offered together as options.
 - **Skipping:** a question or a whole verse can be skipped without a score. Skipped verses are
