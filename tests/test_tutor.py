@@ -224,6 +224,17 @@ def test_level_check(tutor):
     assert tutor.progress("en")["learner"] == {"pace": 3, "reads": False}
 
 
+def test_answers_are_counted_for_each_day(tutor):
+    assert tutor.progress("en")["answers"] == {}
+    study(tutor)
+    first = tutor.today()
+    tutor.sleep(2)
+    study(tutor)
+    found = tutor.progress("en")
+    assert list(found["answers"]) == [first, tutor.today()] and found["today"] == tutor.today()
+    assert all(found["answers"].values()) and found["days"] == 2
+
+
 def test_api(tutor, monkeypatch):
     monkeypatch.setattr(api, "TUTOR", tutor)
     client = TestClient(api.app)

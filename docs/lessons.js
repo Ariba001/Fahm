@@ -36,7 +36,7 @@ export function shuffle(items) {
   return list;
 }
 
-const empty = () => ({ version: 1, memory: {}, studied: {}, days: [], mixed: {}, learner: null, skipped: [], lesson: null, path: { kind: 'course' }, juz: [], lessons: {} });
+const empty = () => ({ version: 1, memory: {}, studied: {}, days: [], answers: {}, mixed: {}, learner: null, skipped: [], lesson: null, path: { kind: 'course' }, juz: [], lessons: {} });
 
 /* `live` gives what only the content service has:
    word(id, lang) -> { parts, say, audio, meaning } and verse("s:v", lang) -> { audio, translation, credit }. `loadJuz(n)` gives the words of a juz. */
@@ -218,6 +218,7 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
     const tries = step.tries ?? 1;
     if (right !== null) {
       if (!state.days.includes(today())) state.days.push(today());
+      state.answers[today()] = (state.answers[today()] ?? 0) + 1;
       if (step.key && !right && words.has(step.options[answer])) {
         const pair = `${step.key}|${words.get(step.options[answer]).key}`;
         state.mixed[pair] = (state.mixed[pair] ?? 0) + 1;
@@ -442,6 +443,8 @@ export function createTutor({ course, duas, loadJuz, letterNames, surahName, liv
       words: { known: known.length, seen: memory.length, course: courseKeys.length },
       coverage: Math.round((1000 * sum(known.map(([key]) => uses.get(key)))) / course.total) / 10,
       days: state.days.length,
+      today: today(),
+      answers: Object.fromEntries(state.days.map((day) => [day, state.answers[day] ?? 0])), // days before answers were counted have 0
       studied_today: state.days.includes(today()),
       surahs: [...course.first.map(ofSurah), group(null, course.verses), ...course.last.map(ofSurah)],
       skipped: state.skipped.filter((v) => here.has(v)).map((v) => ({ surah: +v.split(':')[0], verse: +v.split(':')[1], label: label(v) })),

@@ -16,7 +16,8 @@ Learn to read, pronounce and understand the Quran, word by word.
   always with its sources, in English, Urdu, Hindi or Arabic
 - **Learn:** a tutor that teaches the Quran with its meaning, remembers which words you know
   and brings each one back before you forget it, in English, Urdu or Hindi. Follow the course, any juz or
-  any dua: they share one memory, and each keeps its own unfinished lesson
+  any dua: they share one memory, and each keeps its own unfinished lesson.
+  A streak, a daily goal and a calendar of the last five weeks show how regularly you study
 - **Recite:** listens to your recitation and shows which letters, vowels or words were different,
   with a tip for making the right sound
 - **Prophets:** the stories of the 25 prophets named in the Quran. Every event lists the

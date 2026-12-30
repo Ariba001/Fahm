@@ -833,7 +833,9 @@ const reflect = createReflect({
 
 /* ---------- Learn page ---------- */
 
-const tutor = createTutor({ page: $('#learn'), get, esc, arabic, settings });
+const tutor = createTutor({ page: $('#learn'), get, esc, arabic, settings,
+  save: () => localStorage.setItem('settings', JSON.stringify(settings)),
+});
 
 /* ---------- Signs guide ---------- */
 

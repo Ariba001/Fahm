@@ -26,7 +26,7 @@ from .words import meaning_key
 HERE = Path(__file__).parent
 OUT = HERE.parents[1] / "docs"
 EXAMPLES = 5
-FILES = ("app.js", "books.js", "deck.js", "namaz.js", "names.js", "recite.js", "reflect.js", "tutor.js", "style.css",
+FILES = ("app.js", "books.js", "deck.js", "namaz.js", "names.js", "recite.js", "reflect.js", "streak.js", "tutor.js", "style.css",
          "icon.svg")
 # Where the browser asks for verses: the address of backend/ on Cloudflare.
 CONTENT_API = "https://fahm.mmargus.workers.dev"

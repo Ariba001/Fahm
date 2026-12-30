@@ -1,9 +1,14 @@
 /* The Learn page: level check, daily lesson and progress. */
 
 import { letterName, letterTip, mountReciter, onCarrier } from './recite.js';
+import { calendar, streaks } from './streak.js';
+
+const GOALS = [10, 20, 40]; // questions a day
 
 const TEXT = {
   en: {
+    streak: (n) => `${n}-day streak`, noStreak: 'Start your streak today', keepStreak: 'Study today to keep your streak.', startStreak: 'One answered question is enough to begin.', counted: 'Today is counted. Come back tomorrow.', best: 'Longest streak', dayCount: (n) => (n === 1 ? '1 day' : `${n} days`),
+    goal: 'Daily goal', questions: 'questions', answeredToday: (n, goal) => `${n} of ${goal} questions today`, goalMet: (n) => `Goal reached: ${n} questions today`, lastWeeks: 'Your last five weeks', less: 'Less', more: 'More', studiedDay: 'studied', restDay: 'not studied',
     shared: 'Everything you learn counts everywhere. You can switch at any time and carry on where you stopped.', byCourse: 'Course', byJuz: 'By juz', byDua: 'By dua', chooseJuz: 'Choose a juz', chooseDua: 'Choose a dua', startedTag: 'started', learnedTag: 'learned', finishedJuz: 'You have learned every verse of this juz. Choose another one.', finishedDua: 'You have learned every dua here. Choose any of them to practise it again.', listenDua: 'Read the words slowly', wordsDua: 'Words in this dua', skipVerseDua: 'Skip this dua', tarjumaDua: 'Say the meaning of this dua in your own words', startedList: 'More of these next time', now: 'Learning now', from: 'from', juz: 'Juz',
     title: 'Learn the Quran with its meaning',
     intro: 'Short daily lessons. You start with Al-Fatihah and the last ten surahs, learn each word, then build the meaning of the verse yourself.',
@@ -25,6 +30,8 @@ const TEXT = {
     back: 'See my progress', failed: 'This could not be loaded. Check that the server is running.', retry: 'Try again', credit: 'Translation',
   },
   ur: {
+    streak: (n) => `لگاتار ${n} دن`, noStreak: 'آج سے اپنا سلسلہ شروع کریں', keepStreak: 'سلسلہ برقرار رکھنے کے لیے آج پڑھیں۔', startStreak: 'شروع کرنے کے لیے ایک سوال کا جواب کافی ہے۔', counted: 'آج کا دن شمار ہو گیا۔ کل پھر آئیں۔', best: 'سب سے لمبا سلسلہ', dayCount: (n) => `${n} دن`,
+    goal: 'روزانہ کا ہدف', questions: 'سوالات', answeredToday: (n, goal) => `آج ${goal} میں سے ${n} سوالات`, goalMet: (n) => `ہدف پورا ہوا: آج ${n} سوالات`, lastWeeks: 'آپ کے پچھلے پانچ ہفتے', less: 'کم', more: 'زیادہ', studiedDay: 'پڑھائی کی', restDay: 'پڑھائی نہیں کی',
     shared: 'آپ جو کچھ سیکھتے ہیں وہ ہر جگہ شمار ہوتا ہے۔ جب چاہیں بدلیں اور وہیں سے جاری رکھیں جہاں رکے تھے۔', byCourse: 'کورس', byJuz: 'پارے سے', byDua: 'دعا سے', chooseJuz: 'پارہ چنیں', chooseDua: 'دعا چنیں', startedTag: 'جاری', learnedTag: 'یاد ہے', finishedJuz: 'آپ نے اس پارے کی تمام آیات سیکھ لی ہیں۔ کوئی اور پارہ چنیں۔', finishedDua: 'آپ نے یہاں کی تمام دعائیں سیکھ لی ہیں۔ دوبارہ مشق کے لیے کوئی بھی چنیں۔', listenDua: 'الفاظ آہستہ آہستہ پڑھیں', wordsDua: 'اس دعا کے الفاظ', skipVerseDua: 'یہ دعا چھوڑیں', tarjumaDua: 'اس دعا کا مطلب اپنے الفاظ میں بیان کریں', startedList: 'ان کا باقی حصہ اگلی بار', now: 'ابھی سیکھ رہے ہیں', from: 'شروع', juz: 'پارہ',
     title: 'قرآن ترجمے کے ساتھ سیکھیں',
     intro: 'روزانہ کے چھوٹے سبق۔ آپ سورۃ الفاتحہ اور آخری دس سورتوں سے شروع کریں گے، ہر لفظ سیکھیں گے، پھر آیت کا مطلب خود بنائیں گے۔',
@@ -46,6 +53,8 @@ const TEXT = {
     back: 'میری پیش رفت دیکھیں', failed: 'یہ لوڈ نہیں ہو سکا۔ دیکھیں کہ سرور چل رہا ہے۔', retry: 'دوبارہ کوشش کریں', credit: 'ترجمہ',
   },
   hi: {
+    streak: (n) => `लगातार ${n} दिन`, noStreak: 'आज से अपना सिलसिला शुरू करें', keepStreak: 'सिलसिला बनाए रखने के लिए आज पढ़ें।', startStreak: 'शुरू करने के लिए एक सवाल का जवाब काफ़ी है।', counted: 'आज का दिन गिन लिया गया। कल फिर आएँ।', best: 'सबसे लंबा सिलसिला', dayCount: (n) => `${n} दिन`,
+    goal: 'रोज़ का लक्ष्य', questions: 'सवाल', answeredToday: (n, goal) => `आज ${goal} में से ${n} सवाल`, goalMet: (n) => `लक्ष्य पूरा हुआ: आज ${n} सवाल`, lastWeeks: 'आपके पिछले पाँच हफ़्ते', less: 'कम', more: 'ज़्यादा', studiedDay: 'पढ़ाई की', restDay: 'पढ़ाई नहीं की',
     shared: 'आप जो कुछ सीखते हैं वह हर जगह गिना जाता है। जब चाहें बदलें और वहीं से जारी रखें जहाँ रुके थे।', byCourse: 'कोर्स', byJuz: 'पारे से', byDua: 'दुआ से', chooseJuz: 'पारा चुनें', chooseDua: 'दुआ चुनें', startedTag: 'जारी', learnedTag: 'याद है', finishedJuz: 'आपने इस पारे की सभी आयतें सीख ली हैं। कोई और पारा चुनें।', finishedDua: 'आपने यहाँ की सभी दुआएँ सीख ली हैं। दोबारा अभ्यास के लिए कोई भी चुनें।', listenDua: 'शब्द धीरे-धीरे पढ़ें', wordsDua: 'इस दुआ के शब्द', skipVerseDua: 'यह दुआ छोड़ें', tarjumaDua: 'इस दुआ का मतलब अपने शब्दों में बताएँ', startedList: 'इनका बाक़ी हिस्सा अगली बार', now: 'अभी सीख रहे हैं', from: 'शुरू', juz: 'पारा',
     title: 'क़ुरआन तर्जुमे के साथ सीखें',
     intro: 'रोज़ के छोटे सबक़। आप सूरह अल-फ़ातिहा और आख़िरी दस सूरतों से शुरू करेंगे, हर शब्द सीखेंगे, फिर आयत का मतलब ख़ुद बनाएँगे।',
@@ -68,7 +77,7 @@ const TEXT = {
   },
 };
 
-export function createTutor({ page, get, esc, arabic, settings }) {
+export function createTutor({ page, get, esc, arabic, settings, save }) {
   const $ = (selector) => page.querySelector(selector);
   const sound = new Audio();
   let view = null; // the open lesson step, as the server sent it
@@ -145,6 +154,7 @@ export function createTutor({ page, get, esc, arabic, settings }) {
         ${home.due ? `<p><b>${home.due}</b> ${esc(s.due)}</p>` : date ? `<p>${esc(s.nextReview)}: ${esc(date)}</p>` : ''}
         ${canStudy ? `<button class="primary" data-do="lesson">${esc(label)}</button>` : `<p>${esc(s.nothing)}</p>`}
       </div>
+      ${tracker(s)}
       <dl class="numbers">
         <div><dd>${home.words.known}</dd><dt>${esc(s.known)}</dt></div>
         <div><dd dir="ltr">${home.coverage}%</dd><dt>${esc(s.coverage)}</dt></div>
@@ -160,6 +170,49 @@ export function createTutor({ page, get, esc, arabic, settings }) {
       ${home.weak.length ? `<h2>${esc(s.weak)}</h2>${wordList(home.weak)}` : ''}
       ${home.mixed_up.length ? `<h2>${esc(s.mixed)}</h2><ul class="pairs">${home.mixed_up.map((pair) => `<li>${pair.map((w) => `<div>${ar(w.parts, 'mid')}${own(w.meaning)}</div>`).join('')}</li>`).join('')}</ul>` : ''}
       ${keep(s)}`);
+  }
+
+  /* ---------- Daily tracker ---------- */
+
+  const goalOf = () => (GOALS.includes(settings.goal) ? settings.goal : GOALS[1]);
+
+  function streakHtml(s) {
+    const { today, answers } = home;
+    const { now, best } = streaks(answers, today);
+    const count = answers[today] ?? 0;
+    const goal = goalOf();
+    return `<div class="streak ${today in answers ? 'lit' : ''}">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M25 4c2 9 13 14 13 26a14 14 0 0 1-28 0c0-6 3-10 6-13 0 4 1 6 4 7 0-8 1-14 5-20z"/><path class="heart" d="M24 26c1 4 6 6 6 11a6 6 0 0 1-12 0c0-5 5-6 6-11z"/></svg>
+        <div><b>${esc(now ? s.streak(now) : s.noStreak)}</b>
+          <span>${esc(today in answers ? s.counted : now ? s.keepStreak : s.startStreak)}</span>
+          ${best > now ? `<small>${esc(s.best)}: ${esc(s.dayCount(best))}</small>` : ''}</div></div>
+      <div class="goal"><p>${esc(count >= goal ? s.goalMet(count) : s.answeredToday(count, goal))}</p>
+        <progress class="${count >= goal ? 'met' : ''}" max="${goal}" value="${Math.min(count, goal)}" aria-label="${esc(s.goal)}"></progress></div>`;
+  }
+
+  function tracker(s) {
+    const { today, answers } = home;
+    const days = calendar(today, 5);
+    const show = (day, options) => new Date(`${day}T12:00`).toLocaleDateString(settings.lang, options);
+    const level = (day) => (!(day in answers) ? 0 : answers[day] < 10 ? 1 : answers[day] < 20 ? 2 : 3);
+    const about = (day) => `${show(day, { day: 'numeric', month: 'long' })}: ${!(day in answers) ? s.restDay : answers[day] ? `${answers[day]} ${s.questions}` : s.studiedDay}`;
+    return `<section class="tracker">${streakHtml(s)}
+      <div class="goals"><span id="goal-name">${esc(s.goal)} (${esc(s.questions)})</span>
+        <div class="segmented" role="group" aria-labelledby="goal-name">${GOALS.map((n) => `<button data-goal="${n}" aria-pressed="${n === goalOf()}">${n}</button>`).join('')}</div></div>
+      <h2>${esc(s.lastWeeks)}</h2>
+      <div class="weekdays" aria-hidden="true">${days.slice(0, 7).map((day) => `<span>${esc(show(day, { weekday: 'short' }))}</span>`).join('')}</div>
+      <ol class="days">${days.map((day) => (day > today ? `<li class="later" aria-hidden="true">${+day.slice(8)}</li>`
+    : `<li class="level-${level(day)}" ${day === today ? 'aria-current="date"' : ''} title="${esc(about(day))}"><span aria-hidden="true">${+day.slice(8)}</span><span class="spoken">${esc(about(day))}</span></li>`)).join('')}</ol>
+      <p class="legend" aria-hidden="true">${esc(s.less)} ${[0, 1, 2, 3].map((n) => `<i class="level-${n}"></i>`).join('')} ${esc(s.more)}</p></section>`;
+  }
+
+  function setGoal(goal) {
+    settings.goal = goal;
+    save();
+    const at = scrollY;
+    paintHome();
+    scrollTo(0, at);
+    $(`[data-goal="${goal}"]`).focus({ preventScroll: true });
   }
 
   /* The course, a juz or a dua. The lists for a juz and a dua are here, and the course has its own list of surahs. */
@@ -255,7 +308,7 @@ export function createTutor({ page, get, esc, arabic, settings }) {
   async function openLesson() {
     home ??= await get(`/api/tutor?lang=${settings.lang}`);
     view = await send('/api/tutor/lesson');
-    showStep();
+    await showStep();
   }
 
   const verseWords = (verse, withMeaning) => `<div class="words">${verse.words.map((w) => (w.parts
@@ -301,7 +354,7 @@ export function createTutor({ page, get, esc, arabic, settings }) {
 
   async function skip(what) {
     view = await send('/api/tutor/answer', { lesson: view.lesson, number: view.number, skip: what });
-    showStep();
+    await showStep();
   }
 
   async function answer(value, button) {
@@ -356,11 +409,13 @@ export function createTutor({ page, get, esc, arabic, settings }) {
     $('[data-do=submit]').disabled = built.length < view.step.options.length;
   }
 
-  function showDone() {
+  async function showDone() {
+    home = await get(`/api/tutor?lang=${settings.lang}`).catch(() => home); // with today's answers
     const s = t();
     const { done } = view;
     const list = (name, items) => (items.length ? `<h2>${esc(name)}</h2><p><span dir="ltr">${items.map(esc).join(', ')}</span></p>` : '');
     paint(`<h1>${esc(s.done)}</h1>${done.asked ? `<p class="lead">${esc(s.score(done.right, done.asked))}</p>` : (done.repeat.length || done.skipped.length || done.started.length ? '' : `<p class="lead">${esc(s.nothing)}</p>`)}
+      ${home.today in home.answers ? `<div class="tracker">${streakHtml(s)}</div>` : ''}
       ${list(s.learned, done.passed)}${list(s.startedList, done.started)}${list(s.repeat, done.repeat)}${list(s.skipped, done.skipped)}
       ${done.missed.length ? `<h2>${esc(s.missed)}</h2>${wordList(done.missed)}` : ''}
       <button class="primary" data-do="home">${esc(s.back)}</button>`);
@@ -385,13 +440,14 @@ export function createTutor({ page, get, esc, arabic, settings }) {
   page.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
-    const { hear: url, chip, answer: value, check: chosen, do: action, skip: what, unskip, path, tab: list } = button.dataset;
+    const { hear: url, chip, answer: value, check: chosen, do: action, skip: what, unskip, path, tab: list, goal } = button.dataset;
     if (url) { sound.src = url; sound.play().catch(() => {}); }
     else if (chip) { built.push(+chip); showBuilt(); }
     else if (value !== undefined) attempt(() => answer(JSON.parse(value), button));
     else if (chosen !== undefined) attempt(() => answerCheck(chosen));
     else if (what) attempt(() => skip(what));
     else if (path) attempt(() => choose(path));
+    else if (goal) setGoal(+goal);
     else if (list) attempt(() => openTab(list));
     else if (unskip) attempt(async () => { await send(`/api/tutor/unskip/${unskip}`); await showHome(); });
     else if (action) attempt(actions[action]);

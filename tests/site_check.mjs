@@ -9,6 +9,7 @@ const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
 const { createSymbols } = await import(`${folder}/symbols.js`);
 const { createScheduler } = await import(`${folder}/fsrs.js`);
 const { createTutor, verseOf } = await import(`${folder}/lessons.js`);
+const { streaks, calendar } = await import(`${folder}/streak.js`);
 const { words, reviews } = read(expected);
 const info = read(`${folder}/data/info.json`);
 const course = read(`${folder}/data/course.json`);
@@ -28,6 +29,18 @@ for (const history of reviews) {
     card = review(card, right, now);
     assert.equal(card.due, due);
   }
+}
+
+/* ---------- Streaks ---------- */
+
+const studiedOn = (...days) => Object.fromEntries(days.map((day) => [day, 1]));
+assert.deepEqual(streaks({}, '2027-01-01'), { now: 0, best: 0 });
+assert.deepEqual(streaks(studiedOn('2026-12-31', '2027-01-01'), '2027-01-01'), { now: 2, best: 2 });
+assert.deepEqual(streaks(studiedOn('2026-12-31'), '2027-01-01'), { now: 1, best: 1 }); // today is not over
+assert.deepEqual(streaks(studiedOn('2028-02-28', '2028-02-29', '2028-03-01', '2028-03-04'), '2028-03-06'), { now: 0, best: 3 });
+for (const [today, first, last] of [['2027-01-03', '2026-11-30', '2027-01-03'], ['2027-01-04', '2026-12-07', '2027-01-10']]) { // a Sunday and a Monday
+  const days = calendar(today, 5);
+  assert.deepEqual([days.length, days[0], days.at(-1)], [35, first, last]);
 }
 
 /* ---------- Lessons ---------- */
@@ -81,6 +94,8 @@ assert.equal(Object.keys(stored().mixed).length, 1);
 await assert.rejects(reply(stale, { answer: wrong }), { status: 409 }); // a second tab
 assert.equal((await createTutor(options).start('en')).number, view.number); // after a reload
 
+assert.deepEqual((await tutor.progress('en')).answers, { '2026-12-28': 1 });
+
 // Skipping a verse gives no score and puts it last.
 view = await reply(view, { skip: 'verse' });
 while (!view.done) view = await reply(view, { answer: answerFor(stored().lesson.steps[stored().lesson.at]) });
@@ -129,10 +144,11 @@ async function study(by, answerWith = answerFor) {
 }
 // Progress saved before there were paths still opens.
 const old = JSON.parse(file);
-for (const key of ['path', 'juz', 'lessons']) delete old[key];
+for (const key of ['path', 'juz', 'lessons', 'answers']) delete old[key];
 tutor.restore(JSON.stringify(old));
 assert.deepEqual((await tutor.progress('en')).path, { kind: 'course' });
 assert.equal((await tutor.progress('en')).words.seen, done.words.seen);
+assert.deepEqual(Object.keys((await tutor.progress('en')).answers), old.days); // the streak is kept
 
 saved.clear();
 await assert.rejects(tutor.choose({ kind: 'juz', number: 31 }), { status: 404 });

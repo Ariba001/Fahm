@@ -435,7 +435,7 @@ class Tutor:
         with self.lock, self.session() as db:
             memory = db.scalars(select(Memory).where(Memory.key.in_(lessons.index()))).all()
             studied = db.scalars(select(Studied)).all()
-            days = set(db.scalars(select(Attempt.day).distinct()))
+            days = dict(db.execute(select(Attempt.day, func.count()).group_by(Attempt.day)).tuples().all())
             pairs = db.execute(
                 select(Attempt.key, Attempt.chosen, func.count())
                 .where(Attempt.key.in_(lessons.index()), Attempt.chosen.in_(lessons.index()))
@@ -480,6 +480,8 @@ class Tutor:
                 "words": {"known": len(known), "seen": len(memory), "course": len({w["key"] for w in lessons.words().values()})},
                 "coverage": round(100 * sum(frequency[m.key] for m in known) / frequency.total(), 1),
                 "days": len(days),
+                "today": self.today(),
+                "answers": days,  # how many questions on each day
                 "studied_today": self.today() in days,
                 "surahs": [
                     {
